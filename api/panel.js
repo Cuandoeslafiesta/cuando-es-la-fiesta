@@ -383,11 +383,8 @@ function ambitoValue(value, comunidad) {
 }
 function isPublished(rowMap) {
   const value = getFieldValue(rowMap, ALIASES.estado);
-  if (value === undefined) return false;
   if (typeof value === "boolean") return value;
-  const text = norm(textValue(value));
-  return text.includes("publicad") || text.includes("visible") || text.includes("activa")
-    || text.includes("aprobada") || text === "si" || text === "true";
+  return ["publicada","publicado","visible","activa","aprobada","si","true"].includes(norm(textValue(value)));
 }
 function normalizeFiesta(row) {
   const map = rowByNorm(row);
