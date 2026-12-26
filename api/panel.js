@@ -462,31 +462,34 @@ function normalizeSolicitud(row) {
   };
 }
 
+// El catálogo territorial se administra por separado: guardar una fiesta nunca crea lugares.
 async function ensureLinkedRow(tableId, name, parent = null) {
   const fields = await getFields(tableId);
   const fieldsMap = fieldByNorm(fields);
   const nameField = findField(fieldsMap, ["nombre", "name", "titulo"])
-    || fields.find((field) => field.primary)
-    || fields.find((field) => ["text", "long_text"].includes(field.type));
-  if (!nameField) throw httpError(502, "No se encontró el campo de nombre en una tabla relacionada de Baserow.");
-  const rows = await getRows(tableId);
-  const existing = rows.find((row) => norm(textValue(row[nameField.name])) === norm(name));
-  if (existing) return numberValue(existing.id);
-
-  const payload = {};
-  setPayloadField(payload, nameField, name);
+    || fields.find((field) => field.primary);
+  if (!nameField) throw httpError(502, "No se encontró el nombre del catálogo territorial.");
+  let matches = (await getRows(tableId)).filter((row) =>
+    norm(textValue(row[nameField.name])) === norm(name));
   if (parent?.name) {
-    const parentField = findField(fieldsMap, parent.aliases);
-    if (parentField?.type === "link_row" && parentField.link_row_table_id) {
-      const parentId = await ensureLinkedRow(parentField.link_row_table_id, parent.name, parent.parent || null);
-      setPayloadField(payload, parentField, [parentId]);
-    } else if (parentField) {
-      setPayloadField(payload, parentField, parent.name);
+    const field = findField(fieldsMap, parent.aliases);
+    if (!field) throw httpError(409, "No se puede verificar la relación territorial.");
+    if (field.type === "link_row" && field.link_row_table_id) {
+      const parentId = await ensureLinkedRow(field.link_row_table_id, parent.name, parent.parent || null);
+      matches = matches.filter((row) => Array.isArray(row[field.name]) &&
+        row[field.name].some((item) => Number(item?.id ?? item) === parentId));
+    } else {
+      matches = matches.filter((row) => norm(textValue(row[field.name])) === norm(parent.name));
     }
   }
-  const created = await createRow(tableId, payload);
-  const id = numberValue(created?.id);
-  if (!id) throw httpError(502, `No se pudo crear «${name}» en Baserow.`);
+  if (matches.length !== 1) throw httpError(409, matches.length
+    ? "Lugar ambiguo en el catálogo territorial. Revisa sus relaciones."
+    : "Lugar no encontrado en el catálogo territorial. Regístralo y verifica sus relaciones antes de guardar la fiesta.");
+  const activeField = findField(fieldsMap, ["activo", "activa"]);
+  if (activeField && matches[0][activeField.name] === false)
+    throw httpError(409, "El lugar está inactivo en el catálogo territorial.");
+  const id = numberValue(matches[0].id);
+  if (!id) throw httpError(502, "Identificador territorial no válido.");
   return id;
 }
 
