@@ -10,7 +10,7 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Documentación de las cinco tablas consultada con sesión iniciada. No se ha usado un token real para escribir ni se han comprobado todas las relaciones fila a fila |
-| Pruebas | 20 comprobaciones en Node y una prueba SMTP local y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 22 comprobaciones en Node y una prueba SMTP local y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -104,3 +104,12 @@ La descarga consulta el catálogo publicado en cada petición. Rechaza referenci
 En una simulación desde cero se necesitan 8.203 filas para los tres niveles. Con 2.616 disponibles se verificó que el importador no escribiera nada. En la prueba con capacidad suficiente se interrumpió la carga tras 215 municipios. Al reanudar se conservaron los primeros 215 con sus IDs y relaciones, se añadieron los 7.917 restantes y la repetición con saldo cero no cambió el resultado. Se usaron páginas de 200 filas. No se ha medido el saldo actual mediante API.
 
 El ensayo SMTP genera un certificado temporal para localhost y conecta Nodemailer a la interfaz de bucle local. Comprueba TLS, autenticación aceptada y rechazada y ausencia de órdenes de envío. La conexión a smtp.gmail.com por el puerto 465 volvió a ser rechazada antes de autenticarse.
+
+## Diagnóstico privado de Preview
+
+1. En Baserow, usar una copia independiente de la estructura de las cinco tablas. Comprobar que todos los enlaces apuntan a la copia. Mantener los permisos de la sección 3 y tres secretos diferentes. El token de auditoría de la base original no sirve para Preview.
+2. En Vercel, limitar las cinco variables de la sección 3 a Preview y a la rama fie-004-validacion. Volver a desplegar la vista previa.
+3. En el mismo navegador, abrir [el panel de ensayo](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/#panel), entrar con la contraseña de ensayo y abrir el [diagnóstico privado](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/api/panel?action=diagnostico).
+4. Esperar `"ok":true` y una lista de incidencias vacía. Con 401, iniciar sesión en el panel. Con 503, revisar variables y volver a desplegar. Con `"ok":false`, comprobar la etapa indicada antes de enviar solicitudes ficticias.
+
+El diagnóstico hace solo consultas GET de campos. Comprueba el acceso a metadatos de Fiestas con las dos claves, los de Solicitudes y Municipios con la del panel, el esquema y los enlaces directos de esas tablas. No consulta registros, no demuestra permisos de lectura de filas o escritura, no descarta permisos excesivos ni comprueba Gmail. La apertura normal del panel sí carga las filas de ensayo. No se ofrece esta acción en producción.

@@ -204,3 +204,68 @@ test("Comunidades 906884 conserva Código y verifica ambos sentidos del enlace",
   provinces.rows[0].Comunidad = [{ id: 3 }];
   assert.throws(() => checkLinks(regions, provinces), /inconsistente/);
 });
+test("Diagnóstico privado de Preview sin filas, escrituras ni secretos", async t => {
+  const { diagnose } = require("../api/_ensayo");
+  const env = {preview:true, fiestas:"61", solicitudes:"62", api:"fake-read",
+    panel:"fake-panel", password:"fake-password"};
+  const schema = structuredClone(require("./base906884"));
+  for (const f of new Set([...schema[1], ...schema[2]]))
+    if (f.type === "link_row") f.link_row_table_id = ({1407198:63,1407199:61,1407200:62})[f.link_row_table_id];
+  const towns = [{name:"Nombre",type:"text"},{name:"Código INE",type:"text"},
+    {name:"Activo",type:"boolean"},{name:"Provincia",type:"link_row",link_row_table_id:64}];
+  const calls = [];
+  t.mock.method(global, "fetch", async (url, opts) => {
+    calls.push([url, opts.method, opts.redirect, opts.headers.Authorization]);
+    return Response.json(({61:schema[1],62:schema[2],63:towns})[url.split("/").at(-2)]);
+  });
+  assert.equal((await diagnose({...env,preview:false})).ok,false);
+  assert.equal((await diagnose({...env,panel:env.api})).ok,false);
+  assert.equal(calls.length,0);
+  const result = await diagnose(env);
+  assert.equal(result.ok,true,JSON.stringify(result));
+  assert.deepEqual(calls,[61,61,62,63].map((id,i)=>[
+    "https://api.baserow.io/api/database/fields/table/"+id+"/","GET","error",
+    "Token "+(i ? env.panel : env.api)]));
+  schema[1][0].name = "Ausente";
+  assert.equal((await diagnose(env)).ok,false);
+  towns.at(-1).link_row_table_id = 1407197;
+  const blocked = await diagnose(env);
+  assert.match(blocked.error,/Municipios/);
+  assert.doesNotMatch(JSON.stringify([result,blocked]),/fake-|Token/);
+});
+test("La ruta de diagnóstico exige sesión y separa las claves", async t => {
+  const vars = {
+    VERCEL_ENV: "preview",
+    PREVIEW_BASEROW_API_TOKEN: "fake-read",
+    PREVIEW_BASEROW_PANEL_TOKEN: "fake-write",
+    PREVIEW_BASEROW_FIESTAS_TABLE_ID: "61",
+    PREVIEW_BASEROW_SOLICITUDES_TABLE_ID: "62",
+    PREVIEW_PANEL_PASSWORD: "fake-password",
+  };
+  assert.equal(config({...vars, PREVIEW_PANEL_PASSWORD:"fake-write"}).panel,undefined);
+  const old = process.env;
+  const path = require.resolve("../api/panel");
+  const cached = require.cache[path];
+  t.after(() => { process.env = old; require.cache[path] = cached; });
+  process.env = {...vars};
+  delete require.cache[path];
+  const handler = require("../api/panel");
+  const check = t.mock.method(require("../api/_ensayo"), "diagnose", async () => ({ok:true}));
+  let cookie;
+  const res = {
+    setHeader(name,value) { if(name === "Set-Cookie") cookie = value.split(";")[0]; },
+    status(code) { this.code = code; },
+    end(data) { this.data = JSON.parse(data); },
+  };
+  const query = {action:"diagnostico"};
+  await handler({method:"GET", query, headers:{}},res);
+  assert.equal(res.code,401);
+  assert.equal(check.mock.callCount(),0);
+  await handler({method:"POST",query:{action:"login"},headers:{},
+    body:{password:vars.PREVIEW_PANEL_PASSWORD}},res);
+  assert.ok(cookie);
+  await handler({method:"GET",query,headers:{cookie}},res);
+  assert.equal(res.code,200);
+  assert.equal(check.mock.callCount(),1);
+  assert.deepEqual(res.data,{ok:true});
+});

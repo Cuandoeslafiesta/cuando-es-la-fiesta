@@ -18,6 +18,8 @@ function config(env) {
     ) && fiestas !== solicitudes;
   function secret(key) {
     const value = read(key);
+    if (preview && value && ["BASEROW_API_TOKEN","BASEROW_PANEL_TOKEN","PANEL_PASSWORD"]
+        .some(other => other !== key && read(other) === value)) return undefined;
     if (
       !valid ||
       (preview &&

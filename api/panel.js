@@ -236,6 +236,7 @@ function httpError(status, message) {
 async function baserow(path, options = {}) {
   const response = await fetch(`${BASEROW_API}${path}`, {
     ...options,
+    redirect: "error",
     headers: {
       Authorization: `Token ${env.panel}`,
       Accept: "application/json",
@@ -260,6 +261,8 @@ async function baserow(path, options = {}) {
 }
 async function getFields(tableId) {
   const data = await baserow(`/api/database/fields/table/${encodeURIComponent(tableId)}/`);
+  if (env.preview && !require("./_ensayo").isolated(data))
+    throw httpError(409, "Revisa los enlaces de las tablas de ensayo.");
   return Array.isArray(data) ? data : [];
 }
 async function getRows(tableId, search = "",include="") {
@@ -974,6 +977,9 @@ module.exports = async function handler(req, res) {
     }
     if (!authenticated(req)) {
       return send(res, 401, { error: "Inicia sesión en tu panel privado." });
+    }
+    if (env.preview && req.method === "GET" && action === "diagnostico") {
+      return send(res, 200, await require("./_ensayo").diagnose(env));
     }
     if (req.method === "GET" && action === "datos") {
       return send(res, 200, await loadDatos());
