@@ -1,0 +1,14 @@
+{
+  "name": "fiestas",
+  "private": true,
+  "scripts": {
+    "test": "node tests/api.test.js",
+    "browser": "node tests/browser.js"
+  },
+  "dependencies": {
+    "nodemailer": "11.4.0"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

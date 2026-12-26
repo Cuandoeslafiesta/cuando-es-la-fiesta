@@ -1,0 +1,264 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { tables, mail } = require("./mock");
+const panel = require("../api/panel");
+const catalog = require("../api/fiestas");
+let cookie = "";
+async function call(action, body, status = 200) {
+  let result;
+  const handler = action === "public" ? catalog : panel;
+  await handler(
+    {
+      query: { action },
+      method: body ? "POST" : "GET",
+      headers: {
+        cookie,
+        "x-panel-fiestas": "1",
+        "content-type": "application/json",
+      },
+      body,
+    },
+    {
+      setHeader(name, value) {
+        if (name === "Set-Cookie") cookie = value.split(";")[0];
+      },
+      status(code) {
+        this.code = code;
+        return this;
+      },
+      end(data) {
+        this.json(JSON.parse(data));
+      },
+      json(data) {
+        result = data;
+        assert.equal(this.code, status, JSON.stringify(data));
+      },
+    },
+  );
+  return result;
+}
+const form = {
+  name: "Fiesta del río",
+  month: 8,
+  day: 3,
+  year: 2027,
+  dateLabel: "3 de agosto",
+  tipo: "Feria",
+  comunidad: "Castilla-La Mancha",
+  provincia: "Toledo",
+  municipio: "Toledo",
+  description: "Concurso de barcas y desfile en el río.",
+};
+test("INE 2026", () => {
+  const ine = require("../assets/ine.json");
+  const provinces = Object.values(ine).flatMap(Object.values);
+  assert.equal(Object.keys(ine).length, 19);
+  assert.equal(provinces.length, 52);
+  const codes = provinces.flatMap(Object.values).map((x) => x[1]);
+  assert.equal(new Set(codes).size, 8132);
+  assert.ok(codes.every((code) => /^\d{5}$/.test(code)));
+});
+test("sesión, territorio, borrador, publicación, copia y eliminación", async () => {
+  await call("datos", null, 401);
+  await call("login", { password: "test-only" });
+  await call(
+    "guardar-fiesta",
+    { form: { ...form, municipio: "Sevilla" } },
+    400,
+  );
+  await call("guardar-fiesta", { form: { ...form, month: 2, day: 30 } }, 400);
+  const saved = await call("guardar-fiesta", { form });
+  assert.equal(saved.fiesta.hidden, true);
+  assert.equal((await call("public")).total, 0);
+  const id = saved.fiesta.id;
+  for (const ambito of ["Regional", "Nacional", "Municipal"]) {
+    const edit = await call("guardar-fiesta", {
+      form: { ...form, id, ambito, hidden: false },
+    });
+    assert.equal(edit.fiesta.ambito, ambito);
+    assert.equal((await call("public")).total, 1);
+  }
+  const copy = await call("duplicar-fiesta", { id });
+  assert.equal(copy.fiesta.hidden, true);
+  assert.equal((await call("public")).total, 1);
+  await call("eliminar-fiesta", { id }, 400);
+  await call("eliminar-fiesta", { id, confirmacion: "ELIMINAR" });
+  assert.equal((await call("public")).total, 0);
+});
+test("solicitud, pago, aprobación, conflicto y rechazo", async () => {
+  const data = {
+    ...form,
+    fiestaName: form.name,
+    organizerName: "Asociación",
+    organizerType: "solidario",
+    contactName: "Ejemplo",
+    contactEmail: "ejemplo@example.org",
+    plan: "basica",
+  };
+  await call("logout", {});
+  await call("solicitar", { ...data, contactEmail: "mal" }, 400);
+  await call(
+    "solicitar",
+    { ...data, cartel: { mimeType: "image/jpeg", dataBase64: "abcd" } },
+    400,
+  );
+  const { id } = await call("solicitar", data, 201);
+  assert.equal(mail[0].to, "cuandoeslafiestade@gmail.com");
+  assert.equal((await call("public")).total, 0);
+  await call("revisar-solicitud", { id, decision: "aprobar" }, 401);
+  await call("login", { password: "test-only" });
+  await call("revisar-solicitud", { id, decision: "pagada" });
+  assert.equal(tables[2][0].Pagada, true);
+  await call("revisar-solicitud", { id, decision: "aprobar" });
+  assert.equal(mail[1].to, data.contactEmail);
+  assert.equal((await call("public")).total, 1);
+  await call("revisar-solicitud", { id, decision: "aprobar" }, 409);
+  const next = await call("solicitar", data, 201);
+  await call("revisar-solicitud", { id: next.id, decision: "aprobar" }, 409);
+  await call("revisar-solicitud", { id: next.id, decision: "rechazar" });
+  assert.match(mail.at(-1).subject, /rechazada/);
+  assert.equal((await call("public")).total, 1);
+});
+test("importación conservadora y homónimos", () => {
+  const { plan } = require("../scripts/territorios");
+  const table = {
+    name: "Nombre",
+    link: "Provincia",
+    active: "Activo",
+    code: "INE",
+    rows: [
+      {
+        id: 7,
+        Nombre: "Pueblo",
+        Provincia: [{ id: 1 }],
+        Activo: true,
+        INE: "01001",
+      },
+    ],
+  };
+  const entry = { name: "Pueblo", parent: { id: 1 }, code: "01001" };
+  assert.equal(plan(table, [entry]).length, 0);
+  assert.equal(entry.id, 7);
+  assert.equal(
+    plan(table, [{ name: "Pueblo", parent: { id: 2 }, code: "02001" }]).length,
+    1,
+  );
+  assert.throws(() => plan(table, [{ ...entry, code: "01002" }]), /Conflicto/);
+  table.rows[0].Activo = false;
+  assert.throws(() => plan(table, [entry]), /Conflicto/);
+});
+test("sin Gmail se conserva la solicitud y se permite reintentar", async () => {
+  delete process.env.GMAIL_APP_PASSWORD;
+  const saved = await call(
+    "solicitar",
+    {
+      ...form,
+      fiestaName: "Otra fiesta",
+      organizerName: "Asociación",
+      organizerType: "solidario",
+      contactName: "Ejemplo",
+      contactEmail: "ejemplo@example.org",
+      plan: "basica",
+    },
+    201,
+  );
+  assert.equal(saved.aviso, false);
+  process.env.GMAIL_APP_PASSWORD = "test";
+  await call("reenviar-aviso", { id: saved.id });
+  assert.match(mail.at(-1).subject, /recibida/);
+  await call("eliminar-solicitud", { id: saved.id, confirmacion: "ELIMINAR" });
+});
+test("relaciones de Baserow, municipio inactivo y estado pendiente", async () => {
+  const original = global.fetch;
+  let active = false;
+  const link = (name, id) => ({
+    name,
+    type: "link_row",
+    link_row_table_id: id,
+  });
+  const primary = { name: "Nombre", type: "text", primary: true };
+  const catalog = {
+    3: [
+      [primary, link("Provincia", 4), { name: "Activo", type: "boolean" }],
+      [{ id: 30, Nombre: "Toledo", Provincia: [{ id: 40 }] }],
+    ],
+    4: [
+      [primary, link("Comunidad", 5)],
+      [{ id: 40, Nombre: "Toledo", Comunidad: [{ id: 50 }] }],
+    ],
+    5: [[primary], [{ id: 50, Nombre: "Castilla-La Mancha" }]],
+  };
+  global.fetch = async (url, options) => {
+    const [, kind, id] =
+      url.match(/database\/(fields|rows)\/table\/(\d+)/) || [];
+    if (catalog[id]) {
+      assert.ok(!options.method);
+      const [fields, rows] = catalog[id];
+      catalog[3][1][0].Activo = active;
+      return Response.json(kind === "fields" ? fields : { results: rows });
+    }
+    const response = await original(url, options);
+    if (kind === "fields" && id === "1") {
+      const fields = await response.json();
+      return Response.json([
+        ...fields,
+        link("Municipio", 3),
+        link("Provincia", 4),
+        link("Comunidad", 5),
+      ]);
+    }
+    return response;
+  };
+  try {
+    await call("guardar-fiesta", { form }, 409);
+    active = true;
+    const result = await call("guardar-fiesta", {
+      form: { ...form, estadoFecha: "pendiente" },
+    });
+    assert.equal(result.fiesta.estadoFecha, "pendiente");
+    assert.deepEqual(tables[1].at(-1).Municipio, [30]);
+    assert.deepEqual(tables[1].at(-1).Provincia, [40]);
+    assert.deepEqual(tables[1].at(-1).Comunidad, [50]);
+  } finally {
+    global.fetch = original;
+  }
+});
+test("carga completa y segunda ejecución sin duplicados", async () => {
+  const original = global.fetch;
+  const { main } = require("../scripts/territorios");
+  const rows = { 3: [], 4: [], 5: [] };
+  Object.assign(process.env, {
+    BASEROW_COMUNIDADES_TABLE_ID: "3",
+    BASEROW_PROVINCIAS_TABLE_ID: "4",
+    BASEROW_MUNICIPIOS_TABLE_ID: "5",
+  });
+  global.fetch = async (url, options) => {
+    const [, kind, id] = url.match(/database\/(fields|rows)\/table\/(\d+)/);
+    const name = id === "4" ? "Comunidad" : "Provincia";
+    const respond = (data) => ({ ok: true, json: async () => data });
+    if (kind === "fields")
+      return respond([
+        { name: "Nombre", type: "text", primary: true },
+        { name: "Código INE", type: "text" },
+        { name, type: "link_row", link_row_table_id: Number(id) - 1 },
+      ]);
+    if (options.method === "GET") return respond({ results: rows[id] });
+    const item = JSON.parse(options.body);
+    if (id !== "3") item[name] = [{ id: item[name][0] }];
+    item.id = rows[id].length + 1;
+    rows[id].push(item);
+    return respond(item);
+  };
+  try {
+    await main(false);
+    assert.equal(rows[3].length, 0);
+    await main(true);
+    await main(true);
+    assert.deepEqual(
+      Object.values(rows).map((r) => r.length),
+      [19, 52, 8132],
+    );
+  } finally {
+    global.fetch = original;
+  }
+});

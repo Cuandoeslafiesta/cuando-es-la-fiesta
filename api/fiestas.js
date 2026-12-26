@@ -23,7 +23,7 @@ const CAMPOS = {
   id: ["id"],
   slug: ["slug"],
   nombre: ["nombre", "nombre de la fiesta", "fiesta", "titulo", "name"],
-  comunidad: ["comunidad", "comunidad autonoma", "region"],
+  comunidad: ["comunidad de ambito", "comunidad", "comunidad autonoma", "region"],
   provincia: ["provincia"],
   municipio: ["municipio", "localidad", "pueblo", "ciudad"],
   ambito: ["ambito"],
@@ -94,7 +94,7 @@ async function leerTodasLasFiestas(token) {
   let url =
     `${BASEROW_API}/api/database/rows/table/${encodeURIComponent(TABLE_ID)}/` +
     `?user_field_names=true&size=200&page=1`;
-  for (let pagina = 0; pagina < 20 && url; pagina++) {
+  for (let pagina = 0; pagina < 100 && url; pagina++) {
     const res = await fetch(url, {
       headers: {
         Authorization: `Token ${token}`,
@@ -115,6 +115,7 @@ async function leerTodasLasFiestas(token) {
         ? data.next
         : null;
   }
+  if (url) throw Error("Paginación incompleta");
   return filas;
 }
 
@@ -201,12 +202,8 @@ module.exports = async function handler(req, res) {
       .map(limpiarFila)
       .filter((f) => f.nombre && estaPublicada(f.estado));
 
-    // Caché corta en Vercel: una fiesta nueva se ve en menos de un minuto
-    // sin golpear la API de Baserow en cada visita.
-    res.setHeader(
-      "Cache-Control",
-      "public, max-age=0, s-maxage=30, stale-while-revalidate=120",
-    );
+    // Evita servir fichas retiradas después de guardar en el panel.
+    res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
       fiestas,
       total: fiestas.length,

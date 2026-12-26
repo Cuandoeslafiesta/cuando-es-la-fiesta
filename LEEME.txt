@@ -1,32 +1,9 @@
-¿CUÁNDO ES LA FIESTA DE…? — ARCHIVO PARA VERCEL
+¿CUÁNDO ES LA FIESTA DE…? — FIE.003
 
-CÓMO SUBIRLO
-1. Entra en Vercel con tu cuenta y abre tu equipo «Cuando es la fiesta».
-2. En «Deploy your first project», pulsa «file».
-3. Elige este archivo ZIP tal cual, sin descomprimirlo.
-4. Pon el nombre del proyecto (por ejemplo: cuando-es-la-fiesta) y pulsa «Deploy».
-5. Vercel te dará la dirección pública de la web.
+La aplicación incluye el calendario, las fichas y favoritas, el formulario
+/#publicar y el panel privado /#panel. Vercel sirve la web y las funciones
+api/fiestas.js y api/panel.js. Baserow almacena fiestas y solicitudes.
+Gmail envía los avisos desde el servidor.
 
-QUÉ INCLUYE ESTA VERSIÓN PÚBLICA
-- Las fiestas del catálogo con búsqueda y filtros por comunidad, provincia,
-  municipio, mes, tipo, ámbito y estado de la fecha.
-- Calendario perpetuo: las fechas se recalculan cada año (Semana Santa,
-  Carnaval, Corpus, Rocío, Tomatina y demás reglas).
-- Fichas con descripción, qué no perderse, consejo y enlace oficial.
-- Favoritas guardadas en el móvil de cada visitante.
-
-QUÉ NO INCLUYE TODAVÍA
-- Tu panel privado de publicación (sigue en tu app de Muse).
-- La recepción automática de solicitudes: en la web pública, quien quiera
-  publicar prepara su solicitud y la envía por WhatsApp o correo.
-  Para recibirlas automáticamente hay que conectar en Vercel una base de
-  datos o un formulario con correo.
-
-ACTUALIZACIONES
-Cuando cambie el catálogo o el diseño, pide un ZIP nuevo y súbelo soltándolo
-sobre el proyecto ya creado en Vercel.
-
-PLAN GRATUITO
-El plan Hobby de Vercel es para uso personal o no comercial. Sirve para
-publicar y validar; antes de cobrar por las fichas habrá que pasar a un
-plan comercial o cambiar de alojamiento.
+Consulta FIE.003.md antes de desplegar. Incluye la configuración, las
+pruebas, la procedencia del catálogo y los bloqueos pendientes.
