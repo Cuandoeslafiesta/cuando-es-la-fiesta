@@ -147,13 +147,29 @@ async function descargarPrograma(req, res, programaUrl) {
     return res.status(400).json({ error: "Dirección de programa no válida." });
   }
   // Solo archivos alojados en Baserow: nada de usar la web como proxy libre.
-  const hostOk =
-    destino.protocol === "https:" &&
-    (destino.hostname === "baserow.io" || destino.hostname.endsWith(".baserow.io"));
-  if (!hostOk) {
+  // Las redirecciones se siguen a mano y cada destino se valida igual, para
+  // que un enlace de Baserow no pueda saltar a un servidor ajeno.
+  const esBaserow = (u) =>
+    u.protocol === "https:" &&
+    (u.hostname === "baserow.io" || u.hostname.endsWith(".baserow.io"));
+  if (!esBaserow(destino)) {
     return res.status(400).json({ error: "El programa debe estar alojado en Baserow." });
   }
-  const upstream = await fetch(destino, { redirect: "follow" });
+  let upstream = null;
+  for (let salto = 0; salto < 5; salto++) {
+    upstream = await fetch(destino, { redirect: "manual" });
+    if (upstream.status < 300 || upstream.status >= 400) break;
+    const siguiente = upstream.headers.get("location");
+    if (!siguiente) break;
+    try { destino = new URL(siguiente, destino); } catch { destino = null; }
+    if (!destino || !esBaserow(destino)) {
+      return res.status(400).json({ error: "El programa debe estar alojado en Baserow." });
+    }
+    upstream = null;
+  }
+  if (!upstream) {
+    return res.status(502).json({ error: "No se pudo descargar el programa. Inténtalo de nuevo." });
+  }
   if (!upstream.ok || !upstream.body) {
     return res.status(502).json({ error: "No se pudo descargar el programa. Inténtalo de nuevo." });
   }

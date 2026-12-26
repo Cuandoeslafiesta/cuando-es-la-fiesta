@@ -1,0 +1,825 @@
+// Panel privado visual de «¿Cuándo es la fiesta de…?» para la web pública.
+//
+// Este archivo va en la raíz del repositorio público (carpeta `api/`), junto
+// a `api/fiestas.js`. Vercel lo convierte en el endpoint /api/panel.
+//
+// Seguridad:
+// - Solo funciona si en Vercel existen BASEROW_PANEL_TOKEN (clave de Baserow
+//   con permiso de crear/leer/actualizar, distinta de la de solo lectura de
+//   la web) y PANEL_PASSWORD (clave personal del propietario).
+// - Ninguna de las dos llega al navegador. Tras iniciar sesión se entrega una
+//   cookie HttpOnly firmada; sin ella no se leen borradores ni solicitudes
+//   y no se puede guardar nada.
+// - La web pública sigue leyendo solo fiestas «Publicada» con la clave de
+//   solo lectura de `api/fiestas.js`.
+const crypto = require("crypto");
+
+const BASEROW_API = "https://api.baserow.io";
+const FIESTAS_TABLE_ID = process.env.BASEROW_FIESTAS_TABLE_ID || "1407199";
+const SOLICITUDES_TABLE_ID = process.env.BASEROW_SOLICITUDES_TABLE_ID || "1407200";
+const COOKIE_NAME = "panel_fiestas_session";
+const SESSION_SECONDS = 8 * 60 * 60;
+const MAX_BODY_BYTES = 4_200_000;
+const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
+  "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+const ALIASES = {
+  nombre: ["nombre", "nombre de la fiesta", "fiesta", "titulo", "name"],
+  comunidad: ["comunidad", "comunidad autonoma", "region"],
+  provincia: ["provincia"],
+  municipio: ["municipio", "localidad", "pueblo", "ciudad"],
+  ambito: ["ambito"],
+  mes: ["mes", "mes principal"],
+  dia: ["dia", "dia de inicio", "dia principal"],
+  fecha: ["fecha", "fechas", "fecha texto", "fecha en texto", "fecha habitual", "cuando"],
+  estadoFecha: ["estado de la fecha", "estado fecha", "fecha estado"],
+  tipo: ["tipo", "tipo de fiesta", "categoria"],
+  descripcion: ["descripcion", "descripcion de la fiesta"],
+  highlight: ["que no perderse", "no te pierdas", "acto principal", "destacado texto"],
+  consejo: ["consejo", "consejo practico", "recomendacion"],
+  enlace: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
+  destacada: ["destacada", "destacado en portada", "premium"],
+  organizador: ["organizador", "organiza", "entidad"],
+  cartel: ["cartel", "cartel oficial"],
+  programa: ["programa pdf", "programa", "programacion", "programacion pdf"],
+  galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
+  estado: ["estado", "estado de publicacion", "publicacion", "publicado", "publicada", "visible en la web", "visible"],
+  slug: ["slug"],
+};
+
+function norm(value) {
+  return String(value ?? "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+function slugify(value) {
+  return norm(value).replace(/ /g, "-").slice(0, 70) || "fiesta";
+}
+function textValue(value) {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number") return String(value);
+  if (typeof value === "boolean") return value ? "Sí" : "No";
+  if (Array.isArray(value)) return value.map(textValue).filter(Boolean).join(", ");
+  if (value && typeof value === "object") {
+    if ("value" in value) return textValue(value.value);
+    if (typeof value.name === "string") return value.name.trim();
+  }
+  return "";
+}
+function numberValue(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const text = textValue(value);
+  const number = Number(text.replace(",", "."));
+  return text && Number.isFinite(number) ? number : null;
+}
+function boolValue(value, fallback = false) {
+  if (typeof value === "boolean") return value;
+  const text = norm(textValue(value));
+  if (["si", "true", "1", "destacada", "publicada", "publicado", "visible", "pagada", "pagado"].includes(text)) return true;
+  if (["no", "false", "0", "borrador", "oculta", "oculto", "pendiente", "rechazada"].includes(text)) return false;
+  return fallback;
+}
+function filesValue(value) {
+  const list = Array.isArray(value) ? value : value ? [value] : [];
+  return list.flatMap((item) => {
+    if (typeof item === "string" && /^https?:\/\//i.test(item)) {
+      return [{ url: item, name: "", visibleName: "", mime: "" }];
+    }
+    if (!item || typeof item !== "object") return [];
+    const url = typeof item.url === "string" ? item.url : "";
+    if (!/^https?:\/\//i.test(url)) return [];
+    return [{
+      url,
+      name: typeof item.name === "string" ? item.name : "",
+      visibleName: typeof item.visible_name === "string" ? item.visible_name : "",
+      mime: typeof item.mime_type === "string" ? item.mime_type : "",
+    }];
+  });
+}
+const isImageFile = (file) =>
+  file.mime.startsWith("image/") || /\.(jpe?g|png|gif|webp)(\?|$)/i.test(file.url);
+const isPdfFile = (file) =>
+  file.mime === "application/pdf" || /\.pdf(\?|$)/i.test(file.url) || /\.pdf$/i.test(file.visibleName);
+
+function rowByNorm(row) {
+  return new Map(Object.entries(row || {}).map(([key, value]) => [norm(key), value]));
+}
+function getFieldValue(rowMap, aliases) {
+  for (const alias of aliases) {
+    const value = rowMap.get(norm(alias));
+    if (value !== undefined && value !== null && (textValue(value) !== "" || (Array.isArray(value) && value.length))) {
+      return value;
+    }
+  }
+  return undefined;
+}
+function fieldByNorm(fields) {
+  return new Map((fields || []).map((field) => [norm(field.name), field]));
+}
+function findField(fieldsMap, aliases) {
+  for (const alias of aliases) {
+    const field = fieldsMap.get(norm(alias));
+    if (field) return field;
+  }
+  return null;
+}
+const READ_ONLY_TYPES = new Set([
+  "formula", "lookup", "rollup", "count", "created_on", "last_modified",
+  "uuid", "autonumber", "created_by", "last_modified_by",
+]);
+function selectOption(field, desiredValues) {
+  const options = Array.isArray(field?.select_options) ? field.select_options : [];
+  for (const desired of desiredValues) {
+    const exact = options.find((option) => norm(option.value) === norm(desired));
+    if (exact) return exact.value;
+  }
+  for (const desired of desiredValues) {
+    const partial = options.find((option) => norm(option.value).includes(norm(desired)));
+    if (partial) return partial.value;
+  }
+  return null;
+}
+function setPayloadField(payload, field, value, selectDesired = []) {
+  if (!field || READ_ONLY_TYPES.has(field.type)) return false;
+  if (value === undefined) return false;
+  if (field.type === "single_select") {
+    const option = selectOption(field, selectDesired.length ? selectDesired : [value]);
+    if (option === null) return false;
+    payload[field.name] = option;
+    return true;
+  }
+  if (field.type === "multiple_select") {
+    const values = Array.isArray(value) ? value : [value];
+    const options = values
+      .map((item) => selectOption(field, [item]))
+      .filter((item) => item !== null);
+    if (!options.length) return false;
+    payload[field.name] = options;
+    return true;
+  }
+  if (field.type === "boolean") {
+    payload[field.name] = Boolean(value);
+    return true;
+  }
+  if (field.type === "number" || field.type === "rating") {
+    const number = numberValue(value);
+    if (number === null) return false;
+    payload[field.name] = number;
+    return true;
+  }
+  if (field.type === "link_row") {
+    const ids = (Array.isArray(value) ? value : [value])
+      .map((item) => numberValue(item))
+      .filter((item) => item !== null);
+    if (!ids.length) return false;
+    payload[field.name] = ids;
+    return true;
+  }
+  if (field.type === "file") {
+    const files = (Array.isArray(value) ? value : [value])
+      .filter((item) => item && typeof item === "object" && typeof item.name === "string" && item.name)
+      .map((item) => ({ name: item.name }));
+    payload[field.name] = files;
+    return true;
+  }
+  payload[field.name] = value === null ? null : String(value);
+  return true;
+}
+
+function configured() {
+  return Boolean(
+    process.env.BASEROW_PANEL_TOKEN &&
+    process.env.PANEL_PASSWORD &&
+    process.env.PANEL_PASSWORD.length >= 8,
+  );
+}
+function sessionSecret() {
+  return crypto.createHash("sha256")
+    .update(`${process.env.BASEROW_PANEL_TOKEN || ""}\n${process.env.PANEL_PASSWORD || ""}`)
+    .digest();
+}
+function signSession(expires) {
+  return crypto.createHmac("sha256", sessionSecret()).update(String(expires)).digest("base64url");
+}
+function makeCookie() {
+  const expires = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
+  return `${COOKIE_NAME}=${expires}.${signSession(expires)}; Path=/; Max-Age=${SESSION_SECONDS}; HttpOnly; Secure; SameSite=Lax`;
+}
+function clearCookie() {
+  return `${COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+}
+function authenticated(req) {
+  if (!configured()) return false;
+  const cookie = String(req.headers?.cookie || "");
+  const match = new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`).exec(cookie);
+  if (!match) return false;
+  const [expiresText, signature] = decodeURIComponent(match[1]).split(".");
+  const expires = Number(expiresText);
+  if (!Number.isFinite(expires) || expires < Math.floor(Date.now() / 1000) || !signature) return false;
+  const expected = signSession(expires);
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function passwordOk(password) {
+  const given = crypto.createHash("sha256").update(String(password || "")).digest();
+  const expected = crypto.createHash("sha256").update(process.env.PANEL_PASSWORD || "").digest();
+  return crypto.timingSafeEqual(given, expected);
+}
+
+function send(res, status, body, extraHeaders = {}) {
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  for (const [key, value] of Object.entries(extraHeaders)) res.setHeader(key, value);
+  res.status(status);
+  res.end(JSON.stringify(body));
+}
+async function readBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    if (Buffer.byteLength(req.body) > MAX_BODY_BYTES) throw httpError(413, "Los archivos son demasiado grandes para subirlos juntos. Reduce el cartel, la galería o el PDF.");
+    return req.body ? JSON.parse(req.body) : {};
+  }
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buffer.length;
+    if (total > MAX_BODY_BYTES) {
+      throw httpError(413, "Los archivos son demasiado grandes para subirlos juntos. Reduce el cartel, la galería o el PDF.");
+    }
+    chunks.push(buffer);
+  }
+  const text = Buffer.concat(chunks).toString("utf8");
+  return text ? JSON.parse(text) : {};
+}
+function httpError(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+async function baserow(path, options = {}) {
+  const response = await fetch(`${BASEROW_API}${path}`, {
+    ...options,
+    headers: {
+      Authorization: `Token ${process.env.BASEROW_PANEL_TOKEN}`,
+      Accept: "application/json",
+      ...(options.headers || {}),
+    },
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!response.ok) {
+    const detail = textValue(data?.detail) || textValue(data?.error);
+    const error = httpError(
+      response.status === 401 || response.status === 403 ? 502 : 502,
+      response.status === 401 || response.status === 403
+        ? "La clave del panel no tiene permiso para trabajar en Baserow. Revisa BASEROW_PANEL_TOKEN en Vercel."
+        : `Baserow no aceptó el cambio${detail ? `: ${detail.slice(0, 240)}` : "."}`,
+    );
+    error.baserowStatus = response.status;
+    throw error;
+  }
+  return data;
+}
+async function getFields(tableId) {
+  const data = await baserow(`/api/database/fields/table/${encodeURIComponent(tableId)}/`);
+  return Array.isArray(data) ? data : [];
+}
+async function getRows(tableId) {
+  const rows = [];
+  let url = `/api/database/rows/table/${encodeURIComponent(tableId)}/?user_field_names=true&size=200&page=1`;
+  for (let page = 0; page < 20 && url; page++) {
+    const data = await baserow(url);
+    rows.push(...(Array.isArray(data?.results) ? data.results : []));
+    url = typeof data?.next === "string" && data.next.startsWith(`${BASEROW_API}/`)
+      ? data.next.slice(BASEROW_API.length)
+      : null;
+  }
+  return rows;
+}
+async function createRow(tableId, payload) {
+  return baserow(`/api/database/rows/table/${encodeURIComponent(tableId)}/?user_field_names=true`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+async function updateRow(tableId, rowId, payload) {
+  return baserow(
+    `/api/database/rows/table/${encodeURIComponent(tableId)}/${encodeURIComponent(rowId)}/?user_field_names=true`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+function decodeUpload(upload, kind) {
+  if (!upload || typeof upload !== "object") throw httpError(400, "Falta un archivo por subir.");
+  const mime = String(upload.mimeType || "").toLowerCase();
+  const imageMimes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+  if (kind === "imagen" && !imageMimes.has(mime)) {
+    throw httpError(400, "El cartel y las fotos deben ser JPG, PNG, WebP o GIF.");
+  }
+  if (kind === "pdf" && mime !== "application/pdf") {
+    throw httpError(400, "El programa debe ser un archivo PDF.");
+  }
+  const clean = String(upload.dataBase64 || "").replace(/^data:[^,]+,/, "").replace(/\s/g, "");
+  const bytes = Buffer.from(clean, "base64");
+  const max = kind === "pdf" ? 3_000_000 : 2_200_000;
+  if (!bytes.length || bytes.length > max) {
+    throw httpError(413, kind === "pdf"
+      ? "El programa PDF no puede superar 3 MB en el panel web."
+      : "Cada imagen no puede superar 2,2 MB en el panel web.");
+  }
+  const head = bytes.subarray(0, 12);
+  const isJpeg = head[0] === 0xff && head[1] === 0xd8;
+  const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+  const isGif = head.subarray(0, 3).toString("ascii") === "GIF";
+  const isWebp = head.subarray(0, 4).toString("ascii") === "RIFF" && head.subarray(8, 12).toString("ascii") === "WEBP";
+  const isPdf = head.subarray(0, 4).toString("ascii") === "%PDF";
+  if (kind === "imagen" && !(isJpeg || isPng || isGif || isWebp)) {
+    throw httpError(400, "Ese archivo no parece una imagen válida.");
+  }
+  if (kind === "pdf" && !isPdf) throw httpError(400, "Ese archivo no parece un PDF válido.");
+  return { bytes, mime, name: String(upload.name || (kind === "pdf" ? "programa.pdf" : "cartel.jpg")).slice(0, 160) };
+}
+async function uploadToBaserow(upload, kind) {
+  const { bytes, mime, name } = decodeUpload(upload, kind);
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: mime }), name);
+  const data = await baserow("/api/user-files/upload-file/", { method: "POST", body: form });
+  if (!data?.name) throw httpError(502, "Baserow no devolvió el archivo subido.");
+  return { name: data.name };
+}
+
+function monthValue(value, fallback = 1) {
+  const number = numberValue(value);
+  if (number !== null && number >= 1 && number <= 12) return Math.round(number);
+  const text = norm(textValue(value));
+  const index = MESES.findIndex((month) => norm(month) === text || text.startsWith(norm(month)));
+  return index >= 0 ? index + 1 : fallback;
+}
+function estadoFechaValue(value, fallback = "prevista") {
+  const text = norm(textValue(value));
+  if (text.includes("confirm")) return "confirmada";
+  if (text.includes("pendiente") || text.includes("sin confirmar")) return "pendiente";
+  if (text.includes("previst") || text.includes("habitual")) return "prevista";
+  return fallback;
+}
+function ambitoValue(value, comunidad) {
+  const text = norm(textValue(value));
+  if (text.includes("nacional")) return "Nacional";
+  if (text.includes("regional")) return "Regional";
+  if (text.includes("municipal") || text.includes("local")) return "Municipal";
+  return norm(comunidad) === "toda espana" ? "Nacional" : "Municipal";
+}
+function isPublished(rowMap) {
+  const value = getFieldValue(rowMap, ALIASES.estado);
+  if (value === undefined) return false;
+  if (typeof value === "boolean") return value;
+  const text = norm(textValue(value));
+  return text.includes("publicad") || text.includes("visible") || text.includes("activa")
+    || text.includes("aprobada") || text === "si" || text === "true";
+}
+function normalizeFiesta(row) {
+  const map = rowByNorm(row);
+  const comunidad = textValue(getFieldValue(map, ALIASES.comunidad)) || "Toda España";
+  const provincia = textValue(getFieldValue(map, ALIASES.provincia)) || comunidad;
+  const municipio = textValue(getFieldValue(map, ALIASES.municipio)) || provincia;
+  const month = monthValue(getFieldValue(map, ALIASES.mes), 1);
+  const day = Math.min(31, Math.max(1, Math.round(numberValue(getFieldValue(map, ALIASES.dia)) ?? 15)));
+  const cartelFiles = filesValue(getFieldValue(map, ALIASES.cartel));
+  const programaFiles = filesValue(getFieldValue(map, ALIASES.programa));
+  const galeriaFiles = filesValue(getFieldValue(map, ALIASES.galeria)).filter(isImageFile);
+  const name = textValue(getFieldValue(map, ALIASES.nombre));
+  return {
+    id: numberValue(row.id) ?? 0,
+    slug: textValue(getFieldValue(map, ALIASES.slug)) || slugify(`${name} ${municipio}`),
+    name,
+    comunidad,
+    provincia,
+    municipio,
+    month,
+    day,
+    dateLabel: textValue(getFieldValue(map, ALIASES.fecha)) || `${day} de ${(MESES[month - 1] || "").toLowerCase()}`,
+    tipo: textValue(getFieldValue(map, ALIASES.tipo)) || "Otra",
+    ambito: ambitoValue(getFieldValue(map, ALIASES.ambito), comunidad),
+    estadoFecha: estadoFechaValue(getFieldValue(map, ALIASES.estadoFecha)),
+    description: textValue(getFieldValue(map, ALIASES.descripcion)),
+    highlight: textValue(getFieldValue(map, ALIASES.highlight)),
+    tip: textValue(getFieldValue(map, ALIASES.consejo)),
+    sourceUrl: textValue(getFieldValue(map, ALIASES.enlace)),
+    imageKey: null,
+    featured: boolValue(getFieldValue(map, ALIASES.destacada), false),
+    organizer: textValue(getFieldValue(map, ALIASES.organizador)) || null,
+    hidden: !isPublished(map),
+    ownerEdited: true,
+    inCatalog: false,
+    cartelUrl: (cartelFiles.find(isImageFile) || cartelFiles[0])?.url || null,
+    programaUrl: (programaFiles.find(isPdfFile) || programaFiles[0])?.url || null,
+    galeriaUrls: galeriaFiles.map((file) => file.url),
+  };
+}
+function normalizeSolicitud(row) {
+  const map = rowByNorm(row);
+  const get = (aliases) => textValue(getFieldValue(map, aliases));
+  const cartel = filesValue(getFieldValue(map, ALIASES.cartel));
+  const programa = filesValue(getFieldValue(map, ALIASES.programa));
+  const estado = get(["estado", "estado de la solicitud", "revision", "aprobacion"]);
+  const estadoNorm = norm(estado);
+  return {
+    id: numberValue(row.id) ?? 0,
+    organizerType: get(["tipo de organizador", "tipo organizador", "organizador tipo"]) || "Organizador",
+    organizerName: get(["organizador", "entidad", "empresa", "ayuntamiento", "nombre del organizador"]),
+    contactName: get(["contacto", "persona de contacto", "nombre de contacto", "tu nombre"]),
+    contactEmail: get(["correo", "correo electronico", "email", "e mail"]),
+    contactPhone: get(["telefono", "telefono de contacto", "movil"]),
+    plan: get(["plan", "plan elegido"]) || "basica",
+    fiestaName: get(["nombre de la fiesta", "fiesta", "nombre", "titulo"]),
+    comunidad: get(ALIASES.comunidad),
+    provincia: get(ALIASES.provincia),
+    municipio: get(ALIASES.municipio),
+    month: monthValue(getFieldValue(map, ALIASES.mes), 1),
+    year: Math.round(numberValue(getFieldValue(map, ["ano", "ano de la edicion", "edicion"])) ?? new Date().getFullYear()),
+    dateLabel: get(ALIASES.fecha),
+    tipo: get(ALIASES.tipo) || "Patronal",
+    description: get(ALIASES.descripcion),
+    website: get(["web", "web oficial", "enlace oficial", "enlace", "url"]),
+    status: estadoNorm.includes("aprob") || estadoNorm.includes("publicad")
+      ? "aprobada"
+      : estadoNorm.includes("rechaz")
+        ? "rechazada"
+        : "pendiente",
+    estadoTexto: estado || "Pendiente",
+    paid: boolValue(getFieldValue(map, ["pagada", "pagado", "pago"]), false),
+    cartelUrl: (cartel.find(isImageFile) || cartel[0])?.url || null,
+    programaUrl: (programa.find(isPdfFile) || programa[0])?.url || null,
+  };
+}
+
+async function ensureLinkedRow(tableId, name, parent = null) {
+  const fields = await getFields(tableId);
+  const fieldsMap = fieldByNorm(fields);
+  const nameField = findField(fieldsMap, ["nombre", "name", "titulo"])
+    || fields.find((field) => field.primary)
+    || fields.find((field) => ["text", "long_text"].includes(field.type));
+  if (!nameField) throw httpError(502, "No se encontró el campo de nombre en una tabla relacionada de Baserow.");
+  const rows = await getRows(tableId);
+  const existing = rows.find((row) => norm(textValue(row[nameField.name])) === norm(name));
+  if (existing) return numberValue(existing.id);
+
+  const payload = {};
+  setPayloadField(payload, nameField, name);
+  if (parent?.name) {
+    const parentField = findField(fieldsMap, parent.aliases);
+    if (parentField?.type === "link_row" && parentField.link_row_table_id) {
+      const parentId = await ensureLinkedRow(parentField.link_row_table_id, parent.name, parent.parent || null);
+      setPayloadField(payload, parentField, [parentId]);
+    } else if (parentField) {
+      setPayloadField(payload, parentField, parent.name);
+    }
+  }
+  const created = await createRow(tableId, payload);
+  const id = numberValue(created?.id);
+  if (!id) throw httpError(502, `No se pudo crear «${name}» en Baserow.`);
+  return id;
+}
+
+async function resolvePlaces(fieldsMap, form) {
+  const comunidadField = findField(fieldsMap, ALIASES.comunidad);
+  const provinciaField = findField(fieldsMap, ALIASES.provincia);
+  const municipioField = findField(fieldsMap, ALIASES.municipio);
+  const ids = { comunidad: null, provincia: null, municipio: null };
+
+  if (municipioField?.type === "link_row" && municipioField.link_row_table_id) {
+    ids.municipio = await ensureLinkedRow(municipioField.link_row_table_id, form.municipio, {
+      name: form.provincia,
+      aliases: ALIASES.provincia,
+      parent: { name: form.comunidad, aliases: ALIASES.comunidad },
+    });
+  }
+  if (provinciaField?.type === "link_row" && provinciaField.link_row_table_id) {
+    ids.provincia = await ensureLinkedRow(provinciaField.link_row_table_id, form.provincia, {
+      name: form.comunidad,
+      aliases: ALIASES.comunidad,
+    });
+  }
+  if (comunidadField?.type === "link_row" && comunidadField.link_row_table_id) {
+    ids.comunidad = await ensureLinkedRow(comunidadField.link_row_table_id, form.comunidad);
+  }
+  return { comunidadField, provinciaField, municipioField, ids };
+}
+
+function cleanForm(input) {
+  const form = {
+    id: numberValue(input?.id),
+    name: String(input?.name || "").trim(),
+    comunidad: String(input?.comunidad || "").trim(),
+    provincia: String(input?.provincia || "").trim(),
+    municipio: String(input?.municipio || "").trim(),
+    month: Math.min(12, Math.max(1, Math.round(numberValue(input?.month) ?? 1))),
+    day: Math.min(31, Math.max(1, Math.round(numberValue(input?.day) ?? 15))),
+    dateLabel: String(input?.dateLabel || "").trim(),
+    tipo: String(input?.tipo || "Patronal").trim(),
+    ambito: ["Nacional", "Regional", "Municipal"].includes(input?.ambito) ? input.ambito : "Municipal",
+    estadoFecha: ["confirmada", "prevista", "pendiente"].includes(input?.estadoFecha)
+      ? input.estadoFecha : "prevista",
+    description: String(input?.description || "").trim(),
+    highlight: String(input?.highlight || "").trim(),
+    tip: String(input?.tip || "").trim(),
+    sourceUrl: String(input?.sourceUrl || "").trim(),
+    organizer: String(input?.organizer || "").trim(),
+    featured: Boolean(input?.featured),
+    hidden: Boolean(input?.hidden),
+    year: Math.round(numberValue(input?.year) ?? new Date().getFullYear()),
+  };
+  if (form.name.length < 3) throw httpError(400, "Escribe el nombre de la fiesta.");
+  if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
+    throw httpError(400, "Completa comunidad, provincia y municipio.");
+  }
+  if (form.dateLabel.length < 3) throw httpError(400, "Escribe las fechas tal como se verán.");
+  if (form.description.length < 10) throw httpError(400, "Cuenta un poco qué se celebra.");
+  if (form.sourceUrl && !/^https?:\/\//i.test(form.sourceUrl)) {
+    throw httpError(400, "El enlace oficial debe empezar por https://.");
+  }
+  return form;
+}
+
+async function buildFiestaPayload(form, options = {}) {
+  const fields = await getFields(FIESTAS_TABLE_ID);
+  const fieldsMap = fieldByNorm(fields);
+  const payload = {};
+  const places = await resolvePlaces(fieldsMap, form);
+
+  setPayloadField(payload, findField(fieldsMap, ALIASES.nombre), form.name);
+  for (const [key, field, value] of [
+    ["comunidad", places.comunidadField, form.comunidad],
+    ["provincia", places.provinciaField, form.provincia],
+    ["municipio", places.municipioField, form.municipio],
+  ]) {
+    if (!field || READ_ONLY_TYPES.has(field.type)) continue;
+    if (field.type === "link_row") setPayloadField(payload, field, [places.ids[key]]);
+    else setPayloadField(payload, field, value);
+  }
+  setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito);
+  setPayloadField(payload, findField(fieldsMap, ALIASES.tipo), form.tipo);
+  const monthField = findField(fieldsMap, ALIASES.mes);
+  if (monthField?.type === "single_select" || monthField?.type === "multiple_select") {
+    setPayloadField(payload, monthField, MESES[form.month - 1], [MESES[form.month - 1], String(form.month)]);
+  } else {
+    setPayloadField(payload, monthField, form.month);
+  }
+  setPayloadField(payload, findField(fieldsMap, ALIASES.dia), form.day);
+  const fechaField = findField(fieldsMap, ALIASES.fecha);
+  if (fechaField?.type === "date") {
+    const iso = `${form.year}-${String(form.month).padStart(2, "0")}-${String(form.day).padStart(2, "0")}`;
+    setPayloadField(payload, fechaField, iso);
+  } else {
+    setPayloadField(payload, fechaField, form.dateLabel);
+  }
+  const estadoFechaField = findField(fieldsMap, ALIASES.estadoFecha);
+  const estadoFechaTexto = form.estadoFecha === "confirmada"
+    ? "Confirmada" : form.estadoFecha === "pendiente" ? "Pendiente de confirmar" : "Prevista";
+  setPayloadField(payload, estadoFechaField, estadoFechaTexto, [estadoFechaTexto, form.estadoFecha]);
+  setPayloadField(payload, findField(fieldsMap, ALIASES.descripcion), form.description);
+  setPayloadField(payload, findField(fieldsMap, ALIASES.highlight),
+    form.highlight || "Consulta el programa oficial para ver los actos principales.");
+  setPayloadField(payload, findField(fieldsMap, ALIASES.consejo),
+    form.tip || "Confirma horarios en el programa oficial del organizador.");
+  setPayloadField(payload, findField(fieldsMap, ALIASES.enlace),
+    form.sourceUrl || "https://www.spain.info/es/consulta/fiestas-espana/");
+  setPayloadField(payload, findField(fieldsMap, ALIASES.organizador), form.organizer || null);
+  const destacadaField = findField(fieldsMap, ALIASES.destacada);
+  if (destacadaField?.type === "single_select") {
+    setPayloadField(payload, destacadaField, form.featured ? "Sí" : "No",
+      form.featured ? ["Sí", "Destacada", "True"] : ["No", "False"]);
+  } else {
+    setPayloadField(payload, destacadaField, form.featured);
+  }
+
+  const estadoField = findField(fieldsMap, ALIASES.estado);
+  if (!estadoField) {
+    throw httpError(502, "En la tabla Fiestas de Baserow falta el campo de estado de publicación.");
+  }
+  const desired = form.hidden
+    ? ["Borrador", "Oculta", "No publicada", "Pendiente", "No"]
+    : ["Publicada", "Publicado", "Visible", "Activa", "Aprobada", "Sí"];
+  const estadoOk = estadoField.type === "boolean"
+    ? setPayloadField(payload, estadoField, !form.hidden)
+    : setPayloadField(payload, estadoField, desired[0], desired);
+  if (!estadoOk) {
+    throw httpError(502, form.hidden
+      ? "En Baserow falta una opción de borrador u oculta en el estado de publicación."
+      : "En Baserow falta la opción «Publicada» en el estado de publicación.");
+  }
+
+  const slugField = findField(fieldsMap, ALIASES.slug);
+  if (slugField && !options.existingRow) {
+    setPayloadField(payload, slugField, slugify(`${form.name} ${form.municipio}`));
+  }
+
+  // Archivos: se conservan los existentes salvo subida nueva o retirada expresa.
+  const existingMap = options.existingRow ? rowByNorm(options.existingRow) : new Map();
+  const fileGroups = [
+    ["cartel", ALIASES.cartel, options.cartelFiles, options.quitarCartel],
+    ["programa", ALIASES.programa, options.programaFiles, options.quitarPrograma],
+    ["galeria", ALIASES.galeria, options.galeriaFiles, options.quitarGaleria],
+  ];
+  for (const [, aliases, newFiles, quitar] of fileGroups) {
+    const field = findField(fieldsMap, aliases);
+    if (!field) continue;
+    if (Array.isArray(newFiles)) {
+      setPayloadField(payload, field, newFiles);
+    } else if (quitar) {
+      setPayloadField(payload, field, []);
+    } else if (options.existingRow) {
+      const existingFiles = filesValue(getFieldValue(existingMap, aliases))
+        .filter((file) => file.name)
+        .map((file) => ({ name: file.name }));
+      if (existingFiles.length) setPayloadField(payload, field, existingFiles);
+    }
+  }
+  return payload;
+}
+
+async function loadDatos() {
+  const [fiestasRows, solicitudesRows] = await Promise.all([
+    getRows(FIESTAS_TABLE_ID),
+    getRows(SOLICITUDES_TABLE_ID),
+  ]);
+  return {
+    fiestas: fiestasRows.map(normalizeFiesta)
+      .filter((fiesta) => fiesta.name)
+      .sort((a, b) => a.name.localeCompare(b.name, "es")),
+    solicitudes: solicitudesRows.map(normalizeSolicitud)
+      .filter((solicitud) => solicitud.fiestaName || solicitud.organizerName)
+      .sort((a, b) => b.id - a.id),
+  };
+}
+
+async function guardarFiesta(body) {
+  const form = cleanForm(body?.form || body);
+  const rows = await getRows(FIESTAS_TABLE_ID);
+  const existingRow = form.id ? rows.find((row) => numberValue(row.id) === form.id) : null;
+  if (form.id && !existingRow) throw httpError(404, "Esa fiesta ya no está en Baserow.");
+
+  const cartelFiles = body?.cartel ? [await uploadToBaserow(body.cartel, "imagen")] : undefined;
+  const programaFiles = body?.programa ? [await uploadToBaserow(body.programa, "pdf")] : undefined;
+  const galeriaUploads = Array.isArray(body?.galeria) ? body.galeria.slice(0, 8) : [];
+  const galeriaFiles = galeriaUploads.length
+    ? await Promise.all(galeriaUploads.map((foto) => uploadToBaserow(foto, "imagen")))
+    : undefined;
+
+  const payload = await buildFiestaPayload(form, {
+    existingRow,
+    cartelFiles,
+    programaFiles,
+    galeriaFiles,
+    quitarCartel: Boolean(body?.quitarCartel),
+    quitarPrograma: Boolean(body?.quitarPrograma),
+    quitarGaleria: Boolean(body?.quitarGaleria),
+  });
+  const saved = existingRow
+    ? await updateRow(FIESTAS_TABLE_ID, form.id, payload)
+    : await createRow(FIESTAS_TABLE_ID, payload);
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: await loadDatos() };
+}
+
+async function revisarSolicitud(body) {
+  const id = numberValue(body?.id);
+  const decision = String(body?.decision || "");
+  if (!id) throw httpError(400, "Falta la solicitud.");
+  const [solicitudesFields, solicitudesRows, fiestasRows] = await Promise.all([
+    getFields(SOLICITUDES_TABLE_ID),
+    getRows(SOLICITUDES_TABLE_ID),
+    getRows(FIESTAS_TABLE_ID),
+  ]);
+  const row = solicitudesRows.find((item) => numberValue(item.id) === id);
+  if (!row) throw httpError(404, "Esa solicitud ya no está en Baserow.");
+  const fieldsMap = fieldByNorm(solicitudesFields);
+  const estadoField = findField(fieldsMap, ["estado", "estado de la solicitud", "revision", "aprobacion"]);
+  const solicitud = normalizeSolicitud(row);
+
+  if (decision === "pagada" || decision === "no-pagada") {
+    const paidField = findField(fieldsMap, ["pagada", "pagado", "pago"]);
+    if (!paidField) throw httpError(400, "La tabla de solicitudes no tiene campo de pago.");
+    const payload = {};
+    const ok = paidField.type === "single_select"
+      ? setPayloadField(payload, paidField, decision === "pagada" ? "Sí" : "No",
+        decision === "pagada" ? ["Sí", "Pagada", "Pagado"] : ["No", "Pendiente"])
+      : setPayloadField(payload, paidField, decision === "pagada");
+    if (!ok) throw httpError(400, "No se pudo marcar el pago en Baserow.");
+    await updateRow(SOLICITUDES_TABLE_ID, id, payload);
+    return { ok: true, datos: await loadDatos() };
+  }
+
+  if (decision === "rechazar") {
+    if (!estadoField) throw httpError(502, "La tabla de solicitudes no tiene campo de estado.");
+    const payload = {};
+    const ok = setPayloadField(payload, estadoField, "Rechazada", ["Rechazada", "Rechazado", "No aprobada"]);
+    if (!ok) throw httpError(502, "En Baserow falta la opción «Rechazada» en las solicitudes.");
+    await updateRow(SOLICITUDES_TABLE_ID, id, payload);
+    return { ok: true, datos: await loadDatos() };
+  }
+
+  if (decision !== "aprobar") throw httpError(400, "Acción de solicitud no válida.");
+  const form = cleanForm({
+    name: solicitud.fiestaName,
+    comunidad: solicitud.comunidad || "Toda España",
+    provincia: solicitud.provincia || solicitud.comunidad,
+    municipio: solicitud.municipio || solicitud.provincia,
+    month: solicitud.month,
+    day: 15,
+    dateLabel: solicitud.dateLabel || `${MESES[solicitud.month - 1]} de ${solicitud.year}`,
+    tipo: solicitud.tipo,
+    ambito: "Municipal",
+    estadoFecha: "confirmada",
+    description: solicitud.description,
+    highlight: "Programa oficial enlazado en esta ficha.",
+    tip: "Confirma horarios en el programa oficial del organizador.",
+    sourceUrl: solicitud.website,
+    organizer: solicitud.organizerName,
+    featured: norm(solicitud.plan) !== "basica",
+    hidden: false,
+    year: solicitud.year,
+  });
+  const existingRow = fiestasRows.find((fiestaRow) => {
+    const fiesta = normalizeFiesta(fiestaRow);
+    return norm(fiesta.name) === norm(form.name) && norm(fiesta.municipio) === norm(form.municipio);
+  }) || null;
+  const solicitudMap = rowByNorm(row);
+  const cartelFiles = filesValue(getFieldValue(solicitudMap, ALIASES.cartel))
+    .filter((file) => file.name).map((file) => ({ name: file.name }));
+  const programaFiles = filesValue(getFieldValue(solicitudMap, ALIASES.programa))
+    .filter((file) => file.name).map((file) => ({ name: file.name }));
+  const payload = await buildFiestaPayload(form, {
+    existingRow,
+    cartelFiles: cartelFiles.length ? cartelFiles : undefined,
+    programaFiles: programaFiles.length ? programaFiles : undefined,
+  });
+  const saved = existingRow
+    ? await updateRow(FIESTAS_TABLE_ID, numberValue(existingRow.id), payload)
+    : await createRow(FIESTAS_TABLE_ID, payload);
+
+  if (estadoField) {
+    const estadoPayload = {};
+    if (setPayloadField(estadoPayload, estadoField, "Aprobada", ["Aprobada", "Aprobado", "Publicada", "Aceptada"])) {
+      await updateRow(SOLICITUDES_TABLE_ID, id, estadoPayload);
+    }
+  }
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: await loadDatos() };
+}
+
+module.exports = async function handler(req, res) {
+  try {
+    const action = String(req.query?.action || "");
+    if (req.method === "GET" && action === "estado") {
+      return send(res, 200, { configured: configured(), authenticated: authenticated(req) });
+    }
+    if (!configured()) {
+      return send(res, 503, {
+        configured: false,
+        error: "El panel web aún no está activado: faltan BASEROW_PANEL_TOKEN y PANEL_PASSWORD en Vercel.",
+      });
+    }
+    if (req.method === "POST" && action === "login") {
+      const body = await readBody(req);
+      if (!passwordOk(body?.password)) {
+        await new Promise((resolve) => setTimeout(resolve, 700));
+        return send(res, 401, { error: "Clave incorrecta." });
+      }
+      return send(res, 200, { ok: true, authenticated: true }, { "Set-Cookie": makeCookie() });
+    }
+    if (req.method === "POST" && action === "logout") {
+      return send(res, 200, { ok: true, authenticated: false }, { "Set-Cookie": clearCookie() });
+    }
+    if (!authenticated(req)) {
+      return send(res, 401, { error: "Inicia sesión en tu panel privado." });
+    }
+    if (req.method === "GET" && action === "datos") {
+      return send(res, 200, await loadDatos());
+    }
+    if (req.method === "POST") {
+      if (req.headers?.["x-panel-fiestas"] !== "1") {
+        return send(res, 403, { error: "Petición no válida." });
+      }
+      const body = await readBody(req);
+      if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "revisar-solicitud") return send(res, 200, await revisarSolicitud(body));
+    }
+    return send(res, 404, { error: "Acción del panel no encontrada." });
+  } catch (error) {
+    const status = Number(error?.status) || 500;
+    return send(res, status, {
+      error: error instanceof Error ? error.message : "No se pudo completar la acción del panel.",
+    });
+  }
+};
