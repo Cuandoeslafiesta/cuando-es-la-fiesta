@@ -494,25 +494,25 @@ async function ensureLinkedRow(tableId, name, parent = null) {
 }
 
 async function resolvePlaces(fieldsMap, form) {
-  const comunidadField = findField(fieldsMap, ALIASES.comunidad);
+  const comunidadField = findField(fieldsMap, ["comunidad de ambito", ...ALIASES.comunidad]);
   const provinciaField = findField(fieldsMap, ALIASES.provincia);
   const municipioField = findField(fieldsMap, ALIASES.municipio);
   const ids = { comunidad: null, provincia: null, municipio: null };
 
-  if (municipioField?.type === "link_row" && municipioField.link_row_table_id) {
+  if (form.ambito === "Municipal" && municipioField?.type === "link_row" && municipioField.link_row_table_id) {
     ids.municipio = await ensureLinkedRow(municipioField.link_row_table_id, form.municipio, {
       name: form.provincia,
       aliases: ALIASES.provincia,
       parent: { name: form.comunidad, aliases: ALIASES.comunidad },
     });
   }
-  if (provinciaField?.type === "link_row" && provinciaField.link_row_table_id) {
+  if (form.ambito === "Municipal" && provinciaField?.type === "link_row" && provinciaField.link_row_table_id) {
     ids.provincia = await ensureLinkedRow(provinciaField.link_row_table_id, form.provincia, {
       name: form.comunidad,
       aliases: ALIASES.comunidad,
     });
   }
-  if (comunidadField?.type === "link_row" && comunidadField.link_row_table_id) {
+  if (form.ambito !== "Nacional" && comunidadField?.type === "link_row" && comunidadField.link_row_table_id) {
     ids.comunidad = await ensureLinkedRow(comunidadField.link_row_table_id, form.comunidad);
   }
   return { comunidadField, provinciaField, municipioField, ids };
@@ -542,7 +542,12 @@ function cleanForm(input) {
     year: Math.round(numberValue(input?.year) ?? new Date().getFullYear()),
   };
   if (form.name.length < 3) throw httpError(400, "Escribe el nombre de la fiesta.");
-  if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
+  if (form.ambito === "Nacional") {
+    form.comunidad = ""; form.provincia = ""; form.municipio = "";
+  } else if (form.ambito === "Regional") {
+    if (form.comunidad.length < 2) throw httpError(400, "Selecciona la comunidad autónoma.");
+    form.provincia = ""; form.municipio = "";
+  } else if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
     throw httpError(400, "Completa comunidad, provincia y municipio.");
   }
   if (form.dateLabel.length < 3) throw httpError(400, "Escribe las fechas tal como se verán.");
@@ -558,6 +563,9 @@ async function buildFiestaPayload(form, options = {}) {
   const fieldsMap = fieldByNorm(fields);
   const payload = {};
   const places = await resolvePlaces(fieldsMap, form);
+  if (form.ambito === "Regional" && (!places.comunidadField || READ_ONLY_TYPES.has(places.comunidadField.type))) {
+    throw httpError(409, "Falta un campo editable de comunidad de ámbito en Baserow. No se ha guardado la fiesta.");
+  }
 
   setPayloadField(payload, findField(fieldsMap, ALIASES.nombre), form.name);
   for (const [key, field, value] of [
@@ -566,10 +574,10 @@ async function buildFiestaPayload(form, options = {}) {
     ["municipio", places.municipioField, form.municipio],
   ]) {
     if (!field || READ_ONLY_TYPES.has(field.type)) continue;
-    if (field.type === "link_row") setPayloadField(payload, field, [places.ids[key]]);
+    if (field.type === "link_row") payload[field.name] = places.ids[key] ? [places.ids[key]] : [];
     else setPayloadField(payload, field, value);
   }
-  setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito);
+  if (!setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito, form.ambito === "Regional" ? ["Regional", "Autonómico", "Autonómica"] : [form.ambito])) throw httpError(409, "El ámbito no está configurado en Baserow.");
   setPayloadField(payload, findField(fieldsMap, ALIASES.tipo), form.tipo);
   const monthField = findField(fieldsMap, ALIASES.mes);
   if (monthField?.type === "single_select" || monthField?.type === "multiple_select") {
