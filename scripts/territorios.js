@@ -64,7 +64,7 @@ function checkLinks(regions, provinces, reverse = "Provincias") {
   }
   if (owners.size) throw Error("Enlaces fuera del inventario en " + reverse);
 }
-async function load(id, token, parent) {
+async function load(id, token, parent, apply) {
   if (!/^\d+$/.test(id))
     throw Error("Falta un identificador de tabla territorial.");
   const fields = await request("fields/table/" + id + "/", token);
@@ -100,6 +100,9 @@ async function load(id, token, parent) {
     )
       throw Error("Revisar " + label + " en " + id);
   }
+  if (apply && fields.some(f => f.type === "link_row" &&
+      Object.values(real).includes(String(f.link_row_table_id))))
+    throw Error("La tabla de ensayo enlaza con una tabla real en " + id);
   const name = fields.find((f) => f.primary);
   const link =
     parent &&
@@ -131,9 +134,14 @@ async function load(id, token, parent) {
     throw Error("Revisa el campo principal y los enlaces de la tabla " + id);
   const rows = [];
   const path = "rows/table/" + id + "/?user_field_names=true";
+  let count;
   for (let page = 1; ; page++) {
     const data = await request(path + "&size=200&page=" + page, token);
     if (!Array.isArray(data.results)) throw Error("Respuesta incompleta");
+    if (page === 1) count = data.count;
+    if (count !== data.count || (apply && !Number.isSafeInteger(count)) ||
+        (data.next && !data.results.length))
+      throw Error("Paginación inconsistente en " + id);
     rows.push(...data.results);
     if (!data.next && data.count != null && rows.length !== data.count)
       throw Error("Paginación inconsistente en " + id);
@@ -223,13 +231,13 @@ async function main(apply) {
     )
   )
     throw Error("Revisa los tres identificadores territoriales");
-  const regions = await load(ids[0], token);
+  const regions = await load(ids[0], token, null, apply);
   regions.label = "comunidad";
-  const provinces = await load(ids[1], token, regions);
+  const provinces = await load(ids[1], token, regions, apply);
   if (ids[0] === real.BASEROW_COMUNIDADES_TABLE_ID)
     checkLinks(regions, provinces);
   provinces.label = "provincia";
-  const towns = await load(ids[2], token, provinces);
+  const towns = await load(ids[2], token, provinces, apply);
   if (ids[1] === real.BASEROW_PROVINCIAS_TABLE_ID)
     checkLinks(provinces, towns, "Municipios");
   const a = [],
@@ -281,15 +289,30 @@ async function main(apply) {
     throw Error(
       "Existen registros sin conciliar. No se ha escrito ninguna fila.",
     );
-  if (!apply) return;
+  const required = batches.reduce((sum, [, list]) => sum + list.length, 0);
+  console.log("Filas libres necesarias", required);
+  if (!apply || required === 0) return;
+  const free = process.env.BASEROW_FREE_ROWS;
+  if (!/^(0|[1-9]\d*)$/.test(free) || !Number.isSafeInteger(Number(free)))
+    throw Error("Indica las filas libres del espacio de ensayo en BASEROW_FREE_ROWS");
+  if (required > Number(free))
+    throw Error("Capacidad insuficiente. Faltan " + (required - Number(free)) + " filas libres.");
   for (const [table, list] of batches) {
+    const seen = new Set(table.rows.map(row => row.id));
     for (const entry of list) {
       const body = { [table.name]: entry.name };
       if (table.active) body[table.active] = true;
       if (table.code) body[table.code] = entry.code;
       if (table.link) body[table.link] = [entry.parent.id];
       const saved = await request(table.path, token, body);
-      if (!saved.id) throw Error("No se pudo verificar el alta.");
+      if (!Number.isSafeInteger(saved.id) || saved.id < 1 || seen.has(saved.id) ||
+          saved[table.name] !== entry.name ||
+          (table.code && saved[table.code] !== entry.code) ||
+          (table.active && saved[table.active] !== true) ||
+          (table.link && (saved[table.link]?.length !== 1 ||
+            saved[table.link][0]?.id !== entry.parent.id)))
+        throw Error("Alta sin verificar en " + table.id + ". Repetir el inventario.");
+      seen.add(saved.id);
       entry.id = saved.id;
     }
   }

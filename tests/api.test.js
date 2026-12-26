@@ -227,6 +227,8 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
   const original = global.fetch;
   const { main } = require("../scripts/territorios");
   const rows = { 3: [], 4: [], 5: [] };
+  let interrupt = true;
+  let realLink = true;
   Object.assign(process.env, {
     BASEROW_AUDIT_TOKEN: "test-read",
     BASEROW_SYNC_TOKEN: "test-sync",
@@ -242,9 +244,16 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
       return respond([
         { name: "Nombre", type: "text", primary: true },
         { name: "Código INE", type: "text" },
+        ...(realLink ? [{name: "Fiestas", type: "link_row", link_row_table_id: 1407199}] : []),
         { name, type: "link_row", link_row_table_id: Number(id) - 1 },
       ]);
-    if (options.method === "GET") return respond({ results: rows[id] });
+    if (options.method === "GET") {
+      const start = (Number(new URL(url).searchParams.get("page")) - 1) * 200;
+      return respond({ results: rows[id].slice(start, start + 200),
+        count: rows[id].length, next: start + 200 < rows[id].length });
+    }
+    if (interrupt && id === "5" && rows[id].length === 215)
+      throw Error("Interrupción simulada");
     const item = JSON.parse(options.body);
     if (id !== "3") item[name] = [{ id: item[name][0] }];
     item.id = rows[id].length + 1;
@@ -253,8 +262,22 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
   };
   try {
     await main(false);
-    assert.equal(rows[3].length, 0);
+    await assert.rejects(main(true), /tabla real/);
+    realLink = false;
+    delete process.env.BASEROW_FREE_ROWS;
+    await assert.rejects(main(true), /BASEROW_FREE_ROWS/);
+    process.env.BASEROW_FREE_ROWS = "2616";
+    await assert.rejects(main(true), /Capacidad insuficiente/);
+    assert.deepEqual(rows, { 3: [], 4: [], 5: [] });
+    process.env.BASEROW_FREE_ROWS = "8203";
+    await assert.rejects(main(true), /Interrupción simulada/);
+    assert.equal(rows[5].length, 215);
+    const before = structuredClone(rows[5]);
+    interrupt = false;
+    process.env.BASEROW_FREE_ROWS = String(8132 - 215);
     await main(true);
+    assert.deepEqual(rows[5].slice(0, 215), before);
+    process.env.BASEROW_FREE_ROWS = "0";
     const previous = structuredClone(rows);
     await main(true);
     assert.deepEqual(rows, previous);

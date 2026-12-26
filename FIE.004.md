@@ -10,7 +10,7 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Documentación de las cinco tablas consultada con sesión iniciada. No se ha usado un token real para escribir ni se han comprobado todas las relaciones fila a fila |
-| Pruebas | 20 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 20 comprobaciones en Node y una prueba SMTP local y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -50,7 +50,7 @@ Para el ensayo, usar únicamente una base independiente, sin datos personales ni
 
 El importador espera nombre principal de texto, enlace Comunidad en provincias, enlace Provincia en municipios y admite Código INE de texto y Activo booleano. Reutiliza IDs por nombre y padre, contrasta los códigos disponibles y bloquea filas ambiguas, desconocidas o inactivas, códigos en conflicto y lecturas incompletas. Si detecta una tabla mixta hay que conciliarla antes de aplicar. No corrige nombres ni cambia relaciones existentes.
 
-Solo para una futura carga en **copia aislada**, usar `BASEROW_SYNC_TOKEN` con Read y Create en las tres tablas de ensayo, sin Update ni Delete. Usar sus tres IDs en un archivo separado `.env.ensayo`. El comando con escritura es `node --env-file=.env.ensayo scripts/territorios.js --aplicar`. No se ha ejecutado contra Baserow. No lanzar en paralelo. Las altas son secuenciales y un fallo puede dejar una carga parcial. Repetir el inventario antes de reanudar. Validar que faltan cero altas y comparar los IDs y enlaces previos con la copia de seguridad. En la simulación la repetición no alteró ninguna fila.
+Solo para una futura carga en **copia aislada**, usar `BASEROW_SYNC_TOKEN` con Read y Create en las tres tablas de ensayo, sin Update ni Delete. Usar sus tres IDs en un archivo separado `.env.ensayo`. En Baserow, abrir el resumen de uso del espacio de ensayo y restar las filas usadas del límite total del espacio. Guardar ese saldo en `BASEROW_FREE_ROWS` dentro del mismo archivo. Actualizarlo antes de cada intento. Es una declaración manual, no reserva capacidad. Sin saldo suficiente el importador se detiene antes de la primera alta. También rechaza enlaces a las cinco tablas originales y verifica cada respuesta de creación. El comando con escritura es `node --env-file=.env.ensayo scripts/territorios.js --aplicar`. No se ha ejecutado contra Baserow. No lanzar en paralelo. Las altas son secuenciales y un fallo puede dejar una carga parcial. Repetir el inventario antes de reanudar. Validar que faltan cero altas y comparar los IDs y enlaces previos con la copia de seguridad. En la simulación la repetición no alteró ninguna fila.
 
 ### 3. Activar pruebas privadas en Vercel
 
@@ -76,7 +76,7 @@ Guarda la clave únicamente como `GMAIL_APP_PASSWORD` en un archivo local privad
 
 ## Reproducción local
 
-Con Node 24, `npm ci`, `npm test` y `npm run browser`. El navegador se toma de `CHROMIUM` o de /usr/bin/chromium. `node scripts/publica.js` consulta solo la API pública y muestra recuentos. `npm run build` genera dist con HTML y recursos estáticos. Las funciones de Vercel se mantienen en api. No se requieren tokens reales para la batería local.
+Con Node 24, `npm ci`, `npm test` y `npm run browser`. Con OpenSSL y permiso para escuchar en la interfaz local, ejecutar además `npm run test:smtp`. El navegador se toma de `CHROMIUM` o de /usr/bin/chromium. `node scripts/publica.js` consulta solo la API pública y muestra recuentos. `npm run build` genera dist con HTML y recursos estáticos. Las funciones de Vercel se mantienen en api. No se requieren tokens reales para la batería local.
 
 ### Esquema documentado de Comunidades
 
@@ -98,3 +98,9 @@ La automatización de Baserow «Aviso nueva solicitud de publicación» figura c
 En la documentación de la base, Fiestas utiliza Cartel, Programa PDF y Galería (13452805 a 13452807). Solicitudes tiene Cartel y Programa PDF (13452808 y 13452809). Se simuló la carga multipart y la recuperación de referencias, el paso de solicitud a fiesta, la edición sin tocar archivos, la copia, sustitución y retirada. Chromium probó la selección de PDF desde el panel. Los bytes de ensayo comprueban el transporte y la cabecera, sin validar la representación de páginas.
 
 La descarga consulta el catálogo publicado en cada petición. Rechaza referencias de borradores o retiradas, comprueba el origen de cada salto, la firma inicial del PDF y un máximo de 4.200.000 bytes. El nombre admite caracteres Unicode. Comprobar con archivos de ensayo en Vercel el dominio final de descarga y la estabilidad de las URL de Baserow antes de producción.
+
+## Recuperación y límites de la prueba
+
+En una simulación desde cero se necesitan 8.203 filas para los tres niveles. Con 2.616 disponibles se verificó que el importador no escribiera nada. En la prueba con capacidad suficiente se interrumpió la carga tras 215 municipios. Al reanudar se conservaron los primeros 215 con sus IDs y relaciones, se añadieron los 7.917 restantes y la repetición con saldo cero no cambió el resultado. Se usaron páginas de 200 filas. No se ha medido el saldo actual mediante API.
+
+El ensayo SMTP genera un certificado temporal para localhost y conecta Nodemailer a la interfaz de bucle local. Comprueba TLS, autenticación aceptada y rechazada y ausencia de órdenes de envío. La conexión a smtp.gmail.com por el puerto 465 volvió a ser rechazada antes de autenticarse.
