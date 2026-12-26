@@ -67,20 +67,8 @@ function textoValor(v) {
 }
 
 function estaPublicada(estado) {
-  // Falla cerrado: solo sale a la web lo marcado explícitamente como
-  // publicado. Sin estado, vacío o no reconocido = no se publica.
-  if (estado === undefined || estado === null) return false;
   if (typeof estado === "boolean") return estado;
-  const t = claveNorm(textoValor(estado));
-  if (!t) return false;
-  return (
-    t.includes("publicad") ||
-    t.includes("visible") ||
-    t.includes("activa") ||
-    t.includes("aprobada") ||
-    t === "si" ||
-    t === "true"
-  );
+  return ["publicada","publicado","visible","activa","aprobada","si","true"].includes(claveNorm(textoValor(estado)));
 }
 
 function limpiarFila(fila) {
