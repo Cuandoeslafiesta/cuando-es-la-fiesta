@@ -7,3 +7,5 @@ Gmail envía los avisos desde el servidor.
 
 Consulta FIE.003.md antes de desplegar. Incluye la configuración, las
 pruebas, la procedencia del catálogo y los bloqueos pendientes.
+
+Para FIE.004, consulta FIE.004.md. Incluye la vista previa y los nuevos permisos de lectura e importación.

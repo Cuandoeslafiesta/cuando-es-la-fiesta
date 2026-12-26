@@ -1,0 +1,79 @@
+# FIE.004 · Validación de integraciones
+
+**Estado** — Vista previa preparada. Antes de plantear producción faltan el contraste privado del esquema, la conciliación territorial, las pruebas con tablas de ensayo y la autenticación SMTP. Esta guía actualiza los permisos de importación de FIE.003.
+
+## Resultado comprobado
+
+| Verificación | Resultado |
+| --- | --- |
+| Integridad de FIE.003 | El commit local y remoto de partida coincide con `a27c535d788bc5164efc42310dfc83d50f0c9b40`. Git fsck correcto. Instalación limpia con npm ci y auditoría sin vulnerabilidades informadas |
+| INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
+| Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
+| Integración privada | Baserow respondió HTTP 401 a las consultas de metadatos de 1407199 y 1407200 sin token. No se consultaron solicitudes privadas. El panel existente indica que está configurado |
+| Pruebas | 15 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
+| Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
+
+## Qué requiere intervención
+
+### 1. Comprobar el esquema sin modificar registros
+
+En [Baserow](https://baserow.io/) abre el espacio que contiene Fiestas. En el menú del espacio entra en **Settings → Database tokens** (en algunas versiones, menú de cuenta → Settings → Database tokens). Crea un token temporal llamado `FIE004-lectura`. En **Permissions** quita el acceso global y concede solo **Read** en Fiestas, Solicitudes y las tablas territoriales que existan. Deja Create, Update y Delete desactivados. No hace falta una contraseña de usuario ni un JWT de administrador.
+
+Abre cada tabla y toma el número que sigue a `/table/` en la URL. Comprueba los dos identificadores de partida. Si hay una sola tabla mixta o faltan niveles, no inventes identificadores ni crees tablas reales. En la copia de trabajo de esta rama, con Node 24, crea un archivo privado `.env.audit` en la raíz, excluido de Git, con estas claves y sus valores. Usa un editor local, sin copiar secretos al chat ni introducirlos en el historial del terminal.
+
+```dotenv
+BASEROW_AUDIT_TOKEN=
+BASEROW_FIESTAS_TABLE_ID=1407199
+BASEROW_SOLICITUDES_TABLE_ID=1407200
+BASEROW_COMUNIDADES_TABLE_ID=
+BASEROW_PROVINCIAS_TABLE_ID=
+BASEROW_MUNICIPIOS_TABLE_ID=
+```
+
+Ejecuta `npm ci` y luego los controles de lectura. El segundo requiere las tres tablas territoriales. Para continuar en Cloud también se pueden inyectar estas mismas claves mediante el almacén de secretos del entorno y utilizar `npm run schema` y `npm run inventory`. Si el entorno exige proxy, usa Node 24 con `--use-env-proxy`.
+
+```sh
+node --env-file=.env.audit scripts/esquema.js
+node --env-file=.env.audit scripts/territorios.js
+```
+
+El primer control solicita solo definiciones de campos. Contrasta nombres alternativos, tipos, opciones y destinos de enlaces. Una advertencia señala un punto a revisar, incluso si es un campo opcional. El segundo lee solo las tres tablas territoriales, informa de altas pendientes y bloquea incoherencias. Para compartir el diagnóstico basta con el resumen de discrepancias y recuentos. Revoca el token al terminar. Nunca incluyas archivos .env en un ZIP.
+
+### 2. Conciliar ubicaciones
+
+La respuesta pública omite provincia y comunidad en las 149 fichas municipales y usa el campo Municipio en las 19 regionales. Esto no demuestra que esas columnas falten en la base. El código puede deducir una comunidad para 164 de las 168 fichas con ubicación a partir de nombres y equivalencias. La inferencia es para la presentación y no sustituye enlaces. Al editar otros campos se omiten los campos territoriales si el ámbito y lugar se mantienen.
+
+Quedan **Valle del Jerte**, **Valle del Ambroz**, **Arriondas y Ribadesella** y **Guadix y Baza**. Conservar sus vínculos históricos. Revisar si se requiere más de un municipio o una ubicación comarcal antes de convertirlos. Tampoco se deben convertir las filas regionales en municipios por coincidencia de nombre.
+
+Para el ensayo, usar únicamente una base independiente, sin datos personales ni enlaces a tablas reales. Verificar los límites gratuitos antes de copiar filas. El catálogo completo representa 19 comunidades o ciudades autónomas, 52 códigos provinciales y 8.132 municipios. Si no caben, seguir con el JSON local y la simulación. No contratar ampliaciones.
+
+El importador espera nombre principal de texto, enlace Comunidad en provincias, enlace Provincia en municipios y admite Código INE de texto y Activo booleano. Reutiliza IDs por nombre y padre, contrasta los códigos disponibles y bloquea filas ambiguas, desconocidas o inactivas, códigos en conflicto y lecturas incompletas. Si detecta una tabla mixta hay que conciliarla antes de aplicar. No corrige nombres ni cambia relaciones existentes.
+
+Solo para una futura carga en **copia aislada**, usar `BASEROW_SYNC_TOKEN` con Read y Create en las tres tablas de ensayo, sin Update ni Delete. Usar sus tres IDs en un archivo separado `.env.ensayo`. El comando con escritura es `node --env-file=.env.ensayo scripts/territorios.js --aplicar`. No se ha ejecutado contra Baserow. No lanzar en paralelo. Las altas son secuenciales y un fallo puede dejar una carga parcial. Repetir el inventario antes de reanudar. Validar que faltan cero altas y comparar los IDs y enlaces previos con la copia de seguridad. En la simulación la repetición no alteró ninguna fila.
+
+### 3. Activar pruebas privadas en Vercel
+
+1. Abre [Deployments](https://vercel.com/cuando-es-la-fiesta/cuando-es-la-fiesta/deployments), filtra por `fie-004-validacion`, comprueba **Preview** y entra en **Visit** con la cuenta del equipo. Mantén activada la protección. La vista previa sin credenciales usa el catálogo incluido y no admite escrituras.
+2. En la base de ensayo de Baserow prepara Fiestas y Solicitudes con el esquema indicado en [FIE.003](FIE.003.md). Usa solo datos ficticios. Si duplicas el esquema comprueba que todos los enlaces apuntan a la copia. Para comprobar nuevas altas regionales debe haber Comunidad de ámbito o Comunidad editable.
+3. En [Settings → Environment Variables](https://vercel.com/cuando-es-la-fiesta/cuando-es-la-fiesta/settings/environment-variables) selecciona **Preview** y limita a **fie-004-validacion**. Marca las claves y la contraseña como sensibles. No cambies valores de Production.
+
+| Variable | Valor o permiso mínimo |
+| --- | --- |
+| PREVIEW_BASEROW_FIESTAS_TABLE_ID | ID de Fiestas de ensayo |
+| PREVIEW_BASEROW_SOLICITUDES_TABLE_ID | ID diferente de Solicitudes de ensayo |
+| PREVIEW_BASEROW_API_TOKEN | Token nuevo con Read solo para Fiestas de ensayo |
+| PREVIEW_BASEROW_PANEL_TOKEN | Token nuevo con Read, Create y Update en Fiestas y Solicitudes de ensayo y Read territorial. Delete solo en esas dos tablas de ensayo para probar la eliminación |
+| PREVIEW_PANEL_PASSWORD | Contraseña exclusiva de prueba, aleatoria y larga |
+
+4. En **Deployments → Preview de la rama → ⋯ → Redeploy**. No usar Promote to Production. En `/#publicar` enviar una solicitud ficticia y en `/#panel` comprobar revisión, publicación, borrador, adjuntos y retirada. No introducir datos reales. Gmail queda desactivado en Preview y el panel puede indicar que no se envió el aviso. La aplicación rechaza los IDs reales conocidos y no hereda los secretos generales. El aislamiento depende también de que los tokens de ensayo estén limitados a la copia.
+
+### 4. Preparar Gmail sin mandar mensajes
+
+Accede con **cuandoeslafiestade@gmail.com** a [Cuenta de Google → Seguridad](https://myaccount.google.com/security). Activa la verificación en dos pasos si procede. Abre [Contraseñas de aplicaciones](https://myaccount.google.com/apppasswords) y crea una con el nombre FIE.004. Si Google no ofrece esa opción, revisar las restricciones de la cuenta sin desactivar protecciones. No usar la contraseña habitual.
+
+Guarda la clave únicamente como `GMAIL_APP_PASSWORD` en un archivo local privado `.env.gmail` en un equipo con salida a smtp.gmail.com por TCP 465. Ejecuta `node --env-file=.env.gmail scripts/gmail.js`. El verificador realiza TLS y autenticación sin destinatario ni envío. No hace falta conectar el buzón al chat. La contraseña de aplicación no ofrece permisos granulares de solo envío. Revócala tras la prueba si no se va a conservar. El alta del secreto del servidor de producción y la prueba real de recepción quedan para una fase autorizada.
+
+## Reproducción local
+
+Con Node 24, `npm ci`, `npm test` y `npm run browser`. El navegador se toma de `CHROMIUM` o de /usr/bin/chromium. `node scripts/publica.js` consulta solo la API pública y muestra recuentos. `npm run build` genera dist con HTML y recursos estáticos. Las funciones de Vercel se mantienen en api. No se requieren tokens reales para la batería local.

@@ -37,7 +37,18 @@ async function load(id, token, parent) {
   const code = fields.find(
     (f) => f.type === "text" && normalize(f.name) === "codigo ine",
   );
-  if (name?.type !== "text" || (parent && !link) || name === code)
+  const incompatible = fields.some(
+    (f) =>
+      (normalize(f.name) === "codigo ine" && f.type !== "text") ||
+      (["activo", "activa"].includes(normalize(f.name)) &&
+        f.type !== "boolean"),
+  );
+  if (
+    incompatible ||
+    name?.type !== "text" ||
+    (parent && !link) ||
+    name === code
+  )
     throw Error("Revisa el campo principal y los enlaces de la tabla " + id);
   const rows = [];
   const path = "rows/table/" + id + "/?user_field_names=true";
@@ -50,7 +61,10 @@ async function load(id, token, parent) {
     if (!data.next) break;
     if (page >= 100) throw Error("Demasiadas filas en " + id);
   }
-  if (new Set(rows.map((r) => r.id)).size !== rows.length)
+  if (
+    rows.some((r) => !Number.isSafeInteger(r.id) || r.id <= 0) ||
+    new Set(rows.map((r) => r.id)).size !== rows.length
+  )
     throw Error("Filas repetidas en " + id);
   return {
     id,
@@ -164,7 +178,10 @@ async function main(apply) {
     [provinces, b],
     [towns, c],
   ]) {
-    const matched = new Set(entries.map((e) => e.id).filter(Boolean));
+    const linked = entries.map((e) => e.id).filter(Boolean);
+    const matched = new Set(linked);
+    if (matched.size !== linked.length)
+      throw Error("Dos códigos comparten fila en la tabla " + table.id);
     const unknown = table.rows.filter((row) => !matched.has(row.id));
     if (unknown.length)
       console.warn(

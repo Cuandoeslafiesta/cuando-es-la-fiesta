@@ -33,6 +33,8 @@ test("Preview sin herencia de secretos, credenciales repetidas ni tablas reales"
   assert.equal(config({ ...vars, VERCEL_ENV: "production" }).panel, "private");
 });
 test("sin acceso externo en Preview sin configuración", async () => {
+  for (const name of Object.keys(process.env))
+    if (name.startsWith("PREVIEW_")) delete process.env[name];
   process.env.VERCEL_ENV = "preview";
   process.env.GMAIL_APP_PASSWORD = "fake";
   process.env.BASEROW_PANEL_TOKEN = "fake";
@@ -107,4 +109,42 @@ test("la salida pública contiene solo HTML y recursos estáticos", () => {
   assert.match(html, /noindex/);
   for (const [, file] of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g))
     assert.ok(fs.existsSync("dist/" + file));
+});
+test("Gmail usa TLS y la cuenta prevista sin conexiones reales", () => {
+  const nodemailer = require("nodemailer");
+  let config;
+  nodemailer.createTransport = (opts) => {
+    config = opts;
+    return {};
+  };
+  require("../api/_correo").transport("prueba local");
+  assert.equal(config.host, "smtp.gmail.com");
+  assert.equal(config.port, 465);
+  assert.equal(config.secure, true);
+  assert.equal(config.auth.user, "cuandoeslafiestade@gmail.com");
+  assert.equal(config.auth.pass, "pruebalocal");
+});
+test("el inventario rechaza paginación incompleta sin escribir", async () => {
+  Object.assign(process.env, {
+    BASEROW_AUDIT_TOKEN: "read-only",
+    BASEROW_COMUNIDADES_TABLE_ID: "10",
+    BASEROW_PROVINCIAS_TABLE_ID: "11",
+    BASEROW_MUNICIPIOS_TABLE_ID: "12",
+  });
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push(options.method);
+    if (url.includes("/fields/"))
+      return Response.json([{ name: "Nombre", type: "text", primary: true }]);
+    return Response.json({
+      count: 2,
+      next: null,
+      results: [{ id: 1, Nombre: "Madrid" }],
+    });
+  };
+  await assert.rejects(
+    require("../scripts/territorios").main(false),
+    /Paginación inconsistente/,
+  );
+  assert.deepEqual(calls, ["GET", "GET"]);
 });
