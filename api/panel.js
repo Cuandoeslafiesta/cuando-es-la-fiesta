@@ -12,49 +12,20 @@
 //   y no se puede guardar nada.
 // - La web pública sigue leyendo solo fiestas «Publicada» con la clave de
 //   solo lectura de `api/fiestas.js`.
+const env = require("./_entorno")(process.env);
+const {resolve} = require("./_lugares");
 const crypto = require("crypto");
 
 const BASEROW_API = "https://api.baserow.io";
-const FIESTAS_TABLE_ID = process.env.BASEROW_FIESTAS_TABLE_ID || "1407199";
-const SOLICITUDES_TABLE_ID = process.env.BASEROW_SOLICITUDES_TABLE_ID || "1407200";
+const FIESTAS_TABLE_ID = env.fiestas;
+const SOLICITUDES_TABLE_ID = env.solicitudes;
 const COOKIE_NAME = "panel_fiestas_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 const MAX_BODY_BYTES = 4_200_000;
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
   "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
-const ALIASES = {
-  nombre: ["nombre", "nombre de la fiesta", "fiesta", "titulo", "name"],
-  comunidad: ["comunidad", "comunidad autonoma", "region"],
-  provincia: ["provincia"],
-  municipio: ["municipio", "localidad", "pueblo", "ciudad"],
-  ambito: ["ambito"],
-  mes: ["mes", "mes principal"],
-  dia: ["dia", "dia de inicio", "dia principal"],
-  fecha: ["fecha", "fechas", "fecha texto", "fecha en texto", "fecha habitual", "cuando"],
-  estadoFecha: ["estado de la fecha", "estado fecha", "fecha estado"],
-  tipo: ["tipo", "tipo de fiesta", "categoria"],
-  descripcion: ["descripcion", "descripcion de la fiesta"],
-  highlight: ["que no perderse", "no te pierdas", "acto principal", "destacado texto"],
-  consejo: ["consejo", "consejo practico", "recomendacion"],
-  enlace: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
-  destacada: ["destacada", "destacado en portada", "premium"],
-  organizador: ["organizador", "organiza", "entidad"],
-  cartel: ["cartel", "cartel oficial"],
-  programa: ["programa pdf", "programa", "programacion", "programacion pdf"],
-  galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
-  estado: ["estado", "estado de publicacion", "publicacion", "publicado", "publicada", "visible en la web", "visible"],
-  slug: ["slug"],
-};
-
-function norm(value) {
-  return String(value ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
+const {ALIASES,norm} = require("./_campos");
 function slugify(value) {
   return norm(value).replace(/ /g, "-").slice(0, 70) || "fiesta";
 }
@@ -187,14 +158,14 @@ function setPayloadField(payload, field, value, selectDesired = []) {
 
 function configured() {
   return Boolean(
-    process.env.BASEROW_PANEL_TOKEN &&
-    process.env.PANEL_PASSWORD &&
-    process.env.PANEL_PASSWORD.length >= 8,
+    env.panel &&
+    env.password &&
+    env.password.length >= 8,
   );
 }
 function sessionSecret() {
   return crypto.createHash("sha256")
-    .update(`${process.env.BASEROW_PANEL_TOKEN || ""}\n${process.env.PANEL_PASSWORD || ""}`)
+    .update(`${env.panel || ""}\n${env.password || ""}`)
     .digest();
 }
 function signSession(expires) {
@@ -222,7 +193,7 @@ function authenticated(req) {
 }
 function passwordOk(password) {
   const given = crypto.createHash("sha256").update(String(password || "")).digest();
-  const expected = crypto.createHash("sha256").update(process.env.PANEL_PASSWORD || "").digest();
+  const expected = crypto.createHash("sha256").update(env.password || "").digest();
   return crypto.timingSafeEqual(given, expected);
 }
 
@@ -265,7 +236,7 @@ async function baserow(path, options = {}) {
   const response = await fetch(`${BASEROW_API}${path}`, {
     ...options,
     headers: {
-      Authorization: `Token ${process.env.BASEROW_PANEL_TOKEN}`,
+      Authorization: `Token ${env.panel}`,
       Accept: "application/json",
       ...(options.headers || {}),
     },
@@ -390,9 +361,14 @@ function isPublished(rowMap) {
 }
 function normalizeFiesta(row) {
   const map = rowByNorm(row);
-  const comunidad = textValue(getFieldValue(map, ["comunidad de ambito"])) || textValue(getFieldValue(map, ALIASES.comunidad)) || "Toda España";
-  const provincia = textValue(getFieldValue(map, ALIASES.provincia)) || comunidad;
-  const municipio = textValue(getFieldValue(map, ALIASES.municipio)) || provincia;
+  const read = keys => textValue(getFieldValue(map, keys));
+  const c = read(["comunidad de ambito", ...ALIASES.comunidad]);
+  const p = read(ALIASES.provincia);
+  const m = read(ALIASES.municipio);
+  const place = resolve(read(ALIASES.ambito),c,p,m);
+  const comunidad = place.comunidad || c || (m ? "" : "Toda España");
+  const provincia = place.provincia || p || (m ? "" : comunidad);
+  const municipio = place.municipio || m || provincia;
   const month = monthValue(getFieldValue(map, ALIASES.mes), 1);
   const day = Math.min(31, Math.max(1, Math.round(numberValue(getFieldValue(map, ALIASES.dia)) ?? 15)));
   const cartelFiles = filesValue(getFieldValue(map, ALIASES.cartel));
@@ -650,26 +626,32 @@ async function buildFiestaPayload(form, options = {}) {
   const fields = await getFields(FIESTAS_TABLE_ID);
   const fieldsMap = fieldByNorm(fields);
   const payload = {};
-  const places = await resolvePlaces(fieldsMap, form);
-  if (form.ambito === "Municipal" && (!places.municipioField || READ_ONLY_TYPES.has(places.municipioField.type)))
-    throw httpError(409,"Falta un municipio editable en Baserow.");
-  if (form.ambito === "Regional" && (!places.comunidadField || READ_ONLY_TYPES.has(places.comunidadField.type))) {
-    throw httpError(409, "Falta un campo editable de comunidad de ámbito en Baserow. No se ha guardado la fiesta.");
-  }
-
+  const previous = options.existingRow && normalizeFiesta(options.existingRow);
+  const unchanged = previous && previous.ambito===form.ambito &&
+    (form.ambito==="Nacional" || (previous.comunidad===form.comunidad &&
+    (form.ambito==="Regional" || (previous.provincia===form.provincia && previous.municipio===form.municipio))));
   setPayloadField(payload, findField(fieldsMap, ALIASES.nombre), form.name);
-  for (const [key, field, value] of [
-    ["comunidad", places.comunidadField, form.comunidad],
-    ["provincia", places.provinciaField, form.provincia],
-    ["municipio", places.municipioField, form.municipio],
-  ]) {
-    if (!field || READ_ONLY_TYPES.has(field.type)) continue;
-    if (field.type === "link_row") {
-      if (value && !places.ids[key]) throw httpError(409,"Enlace territorial no disponible.");
-      payload[field.name] = places.ids[key] ? [places.ids[key]] : [];
+  if (!unchanged) {
+    const places = await resolvePlaces(fieldsMap, form);
+    if (form.ambito === "Municipal" && (!places.municipioField || READ_ONLY_TYPES.has(places.municipioField.type)))
+      throw httpError(409,"Falta un municipio editable en Baserow.");
+    if (form.ambito === "Regional" && (!places.comunidadField || READ_ONLY_TYPES.has(places.comunidadField.type))) {
+      throw httpError(409, "Falta un campo editable de comunidad de ámbito en Baserow. No se ha guardado la fiesta.");
     }
-    else if (!value) payload[field.name] = field.type === "multiple_select" ? [] : null;
-    else if (!setPayloadField(payload, field, value)) throw httpError(409,"Lugar no disponible en Baserow.");
+
+    for (const [key, field, value] of [
+      ["comunidad", places.comunidadField, form.comunidad],
+      ["provincia", places.provinciaField, form.provincia],
+      ["municipio", places.municipioField, form.municipio],
+    ]) {
+      if (!field || READ_ONLY_TYPES.has(field.type)) continue;
+      if (field.type === "link_row") {
+        if (value && !places.ids[key]) throw httpError(409,"Enlace territorial no disponible.");
+        payload[field.name] = places.ids[key] ? [places.ids[key]] : [];
+      }
+      else if (!value) payload[field.name] = field.type === "multiple_select" ? [] : null;
+      else if (!setPayloadField(payload, field, value)) throw httpError(409,"Lugar no disponible en Baserow.");
+    }
   }
   if (!setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito, form.ambito === "Regional" ? ["Regional", "Autonómico", "Autonómica"] : [form.ambito])) throw httpError(409, "El ámbito no está configurado en Baserow.");
   setPayloadField(payload, findField(fieldsMap, ALIASES.tipo), form.tipo);
@@ -902,7 +884,7 @@ module.exports = async function handler(req, res) {
     if (!configured()) {
       return send(res, 503, {
         configured: false,
-        error: "El panel web aún no está activado: faltan BASEROW_PANEL_TOKEN y PANEL_PASSWORD en Vercel.",
+        error: env.preview ? "Vista previa sin tablas de ensayo. No se han guardado datos." : "El panel web aún no está activado: faltan BASEROW_PANEL_TOKEN y PANEL_PASSWORD en Vercel.",
       });
     }
     if (req.method === "POST" && action === "solicitar") {

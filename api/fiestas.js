@@ -14,7 +14,9 @@
 
 // Tabla «Fiestas» de la base Fiestas en Baserow. Se puede cambiar sin tocar
 // código con la variable BASEROW_FIESTAS_TABLE_ID en Vercel.
-const TABLE_ID = process.env.BASEROW_FIESTAS_TABLE_ID || "1407199";
+const env = require("./_entorno")(process.env);
+const {resolve} = require("./_lugares");
+const TABLE_ID = env.fiestas;
 const BASEROW_API = "https://api.baserow.io";
 
 // Solo estos campos salen a la web; cualquier nota interna de la tabla
@@ -86,6 +88,9 @@ function limpiarFila(fila) {
     }
   }
   if (limpia.id === undefined && fila.id !== undefined) limpia.id = fila.id;
+  const place = resolve(...["ambito","comunidad","provincia","municipio"].map(k=>textoValor(limpia[k])));
+  if (!limpia.comunidad && place.comunidad) limpia.comunidad=place.comunidad;
+  if (!limpia.provincia && place.provincia) limpia.provincia=place.provincia;
   return limpia;
 }
 
@@ -188,12 +193,12 @@ module.exports = async function handler(req, res) {
       return await descargarPrograma(req, res, String(req.query.programa));
     }
 
-    const token = process.env.BASEROW_API_TOKEN;
+    const token = env.api;
     if (!token) {
       // Sin clave, la web usa su catálogo incluido; este aviso queda en la
       // respuesta para poder diagnosticarlo sin exponer ningún secreto.
       return res.status(503).json({
-        error: "Falta BASEROW_API_TOKEN en Vercel.",
+        error: env.preview ? "Catálogo local de demostración." : "Falta BASEROW_API_TOKEN en Vercel.",
       });
     }
 

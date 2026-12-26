@@ -3,11 +3,13 @@ const ine = require("../assets/ine.json");
 const root = "https://api.baserow.io/api/database/";
 const normalize = (name) =>
   String(name).normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
-async function request(path, body) {
+async function request(path, token, body) {
   const res = await fetch(root + path, {
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
     method: body ? "POST" : "GET",
     headers: {
-      Authorization: "Token " + process.env.BASEROW_PANEL_TOKEN,
+      Authorization: "Token " + token,
       "Content-Type": "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -15,10 +17,10 @@ async function request(path, body) {
   if (!res.ok) throw Error("Error de Baserow " + res.status + " en " + path);
   return res.json();
 }
-async function load(id, parent) {
+async function load(id, token, parent) {
   if (!/^\d+$/.test(id))
     throw Error("Falta un identificador de tabla territorial.");
-  const fields = await request("fields/table/" + id + "/");
+  const fields = await request("fields/table/" + id + "/", token);
   const name = fields.find((f) => f.primary);
   const link =
     parent &&
@@ -40,11 +42,16 @@ async function load(id, parent) {
   const rows = [];
   const path = "rows/table/" + id + "/?user_field_names=true";
   for (let page = 1; ; page++) {
-    const data = await request(path + "&size=200&page=" + page);
+    const data = await request(path + "&size=200&page=" + page, token);
+    if (!Array.isArray(data.results)) throw Error("Respuesta incompleta");
     rows.push(...data.results);
+    if (!data.next && data.count != null && rows.length !== data.count)
+      throw Error("Paginación inconsistente en " + id);
     if (!data.next) break;
     if (page >= 100) throw Error("Demasiadas filas en " + id);
   }
+  if (new Set(rows.map((r) => r.id)).size !== rows.length)
+    throw Error("Filas repetidas en " + id);
   return {
     id,
     path,
@@ -87,7 +94,7 @@ function plan(table, entries) {
         table.code &&
         row[table.code] &&
         row[table.code] !== entry.code) ||
-      (!row && candidates.some((r) => r[table.link]?.length !== 1))
+      (table.link && candidates.some((r) => r[table.link]?.length !== 1))
     )
       throw Error(
         "Conflicto territorial en " + entry.name + " (" + entry.code + ")",
@@ -97,16 +104,35 @@ function plan(table, entries) {
   return entries.filter((e) => !e.id);
 }
 async function main(apply) {
-  if (!process.env.BASEROW_PANEL_TOKEN)
-    throw Error("Falta BASEROW_PANEL_TOKEN");
-  const regions = await load(process.env.BASEROW_COMUNIDADES_TABLE_ID);
-  regions.label = "comunidad";
-  const provinces = await load(
-    process.env.BASEROW_PROVINCIAS_TABLE_ID,
-    regions,
+  const token = apply
+    ? process.env.BASEROW_SYNC_TOKEN
+    : process.env.BASEROW_AUDIT_TOKEN;
+  if (!token)
+    throw Error(
+      apply ? "Falta BASEROW_SYNC_TOKEN" : "Falta BASEROW_AUDIT_TOKEN",
+    );
+  const ids = ["COMUNIDADES", "PROVINCIAS", "MUNICIPIOS"].map(
+    (key) => process.env["BASEROW_" + key + "_TABLE_ID"],
   );
+  if (
+    new Set(ids).size !== 3 ||
+    ids.some(
+      (id) =>
+        !/^\d+$/.test(id) ||
+        [
+          "1407199",
+          "1407200",
+          process.env.BASEROW_FIESTAS_TABLE_ID,
+          process.env.BASEROW_SOLICITUDES_TABLE_ID,
+        ].includes(id),
+    )
+  )
+    throw Error("Revisa los tres identificadores territoriales");
+  const regions = await load(ids[0], token);
+  regions.label = "comunidad";
+  const provinces = await load(ids[1], token, regions);
   provinces.label = "provincia";
-  const towns = await load(process.env.BASEROW_MUNICIPIOS_TABLE_ID, provinces);
+  const towns = await load(ids[2], token, provinces);
   const a = [],
     b = [],
     c = [];
@@ -131,6 +157,28 @@ async function main(apply) {
   ].map(([table, entries]) => [table, plan(table, entries)]);
   for (const [table, list] of batches)
     console.log("Tabla", table.id, "faltan", list.length);
+  // Un nombre histórico sin correspondencia podría duplicarse como alta nueva.
+  let pending = 0;
+  for (const [table, entries] of [
+    [regions, a],
+    [provinces, b],
+    [towns, c],
+  ]) {
+    const matched = new Set(entries.map((e) => e.id).filter(Boolean));
+    const unknown = table.rows.filter((row) => !matched.has(row.id));
+    if (unknown.length)
+      console.warn(
+        "Revisar tabla",
+        table.id,
+        "IDs sin correspondencia",
+        unknown.map((r) => r.id).join(","),
+      );
+    pending += unknown.length;
+  }
+  if (pending)
+    throw Error(
+      "Existen registros sin conciliar. No se ha escrito ninguna fila.",
+    );
   if (!apply) return;
   for (const [table, list] of batches) {
     for (const entry of list) {
@@ -138,7 +186,7 @@ async function main(apply) {
       if (table.active) body[table.active] = true;
       if (table.code) body[table.code] = entry.code;
       if (table.link) body[table.link] = [entry.parent.id];
-      const saved = await request(table.path, body);
+      const saved = await request(table.path, token, body);
       if (!saved.id) throw Error("No se pudo verificar el alta.");
       entry.id = saved.id;
     }

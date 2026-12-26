@@ -228,6 +228,8 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
   const { main } = require("../scripts/territorios");
   const rows = { 3: [], 4: [], 5: [] };
   Object.assign(process.env, {
+    BASEROW_AUDIT_TOKEN: "test-read",
+    BASEROW_SYNC_TOKEN: "test-sync",
     BASEROW_COMUNIDADES_TABLE_ID: "3",
     BASEROW_PROVINCIAS_TABLE_ID: "4",
     BASEROW_MUNICIPIOS_TABLE_ID: "5",
@@ -253,7 +255,17 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
     await main(false);
     assert.equal(rows[3].length, 0);
     await main(true);
+    const previous = structuredClone(rows);
     await main(true);
+    assert.deepEqual(rows, previous);
+    rows[5].push({
+      id: 9000,
+      Nombre: "Lugar histórico",
+      Provincia: [{ id: 1 }],
+    });
+    await assert.rejects(main(true), /sin conciliar/);
+    rows[5].pop();
+    assert.deepEqual(rows, previous);
     assert.deepEqual(
       Object.values(rows).map((r) => r.length),
       [19, 52, 8132],
@@ -261,4 +273,20 @@ test("carga completa y segunda ejecución sin duplicados", async () => {
   } finally {
     global.fetch = original;
   }
+});
+test("editar una fiesta histórica no sustituye su enlace territorial", async () => {
+  const existing = {
+    id: 999,
+    Nombre: "Prueba",
+    Municipio: [{ id: 100, value: "Toledo" }],
+    Ámbito: "Municipal",
+    Estado: "Borrador",
+  };
+  tables[1].push(existing);
+  const { fiesta } = await call("guardar-fiesta", {
+    form: { ...form, id: 999 },
+  });
+  assert.equal(fiesta.comunidad, "Castilla-La Mancha");
+  assert.deepEqual(existing.Municipio, [{ id: 100, value: "Toledo" }]);
+  assert.equal(existing.Provincia, undefined);
 });

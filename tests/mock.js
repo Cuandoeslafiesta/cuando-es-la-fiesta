@@ -3,7 +3,10 @@ const mail = [];
 nodemailer.createTransport = (options) => ({
   sendMail: async (message) => mail.push(message),
 });
+delete process.env.VERCEL;
+delete process.env.VERCEL_ENV;
 Object.assign(process.env, {
+  FIE_LOCAL_TEST: "1",
   BASEROW_PANEL_TOKEN: "test",
   BASEROW_API_TOKEN: "test",
   PANEL_PASSWORD: "test-only",

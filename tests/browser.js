@@ -20,7 +20,8 @@ const { tables } = require("./mock");
       if (url.host !== "local.test") return route.abort();
       if (url.pathname === "/" || url.pathname.startsWith("/assets/"))
         return route.fulfill({
-          path: url.pathname === "/" ? "index.html" : "." + url.pathname,
+          path:
+            url.pathname === "/" ? "dist/index.html" : "dist" + url.pathname,
         });
       if (!["/api/fiestas", "/api/panel"].includes(url.pathname))
         return route.fulfill({ status: 404 });
