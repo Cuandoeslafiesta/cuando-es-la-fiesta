@@ -822,6 +822,33 @@ module.exports = async function handler(req, res) {
       }
       const body = await readBody(req);
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "duplicar-fiesta") {
+        const id = Number(body?.id);
+        if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
+        const row = (await getRows(FIESTAS_TABLE_ID)).find(item => Number(item.id) === id);
+        if (!row) throw httpError(404, "Fiesta no encontrada.");
+        const fields = await getFields(FIESTAS_TABLE_ID);
+        const map = fieldByNorm(fields);
+        const payload = {};
+        for (const field of fields) {
+          if (READ_ONLY_TYPES.has(field.type) || row[field.name] == null) continue;
+          const value = row[field.name];
+          if (field.type === "link_row") payload[field.name] = value.map(item => item.id);
+          else if (field.type === "file") payload[field.name] = value.map(item => ({name:item.name}));
+          else if (field.type === "single_select") payload[field.name] = value.id;
+          else if (field.type === "multiple_select") payload[field.name] = value.map(item => item.id);
+          else if (["text","long_text","url","email","number","boolean","date","phone_number","rating"].includes(field.type)) payload[field.name] = value;
+        }
+        const name = findField(map, ALIASES.nombre);
+        const state = findField(map, ALIASES.estado);
+        const slug = findField(map, ALIASES.slug);
+        if (!name || !state) throw httpError(409, "Faltan campos necesarios.");
+        payload[name.name] = textValue(row[name.name]) + " (copia)";
+        if (!setPayloadField(payload,state,state.type === "boolean" ? false : "Borrador",["Borrador","Oculta","No publicada","Pendiente","No"])) throw httpError(409,"No existe estado de borrador.");
+        if (slug) payload[slug.name] = slugify(payload[name.name]) + "-" + crypto.randomBytes(5).toString("hex");
+        const saved = await createRow(FIESTAS_TABLE_ID,payload);
+        return send(res,200,{ok:true,fiesta:normalizeFiesta(saved),datos:await loadDatos()});
+      }
       if (action === "eliminar-fiesta" || action === "eliminar-solicitud") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1 || body?.confirmacion !== "ELIMINAR")
