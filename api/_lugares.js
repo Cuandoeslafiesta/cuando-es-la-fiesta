@@ -38,6 +38,13 @@ const aliases = new Map([
   ["sabucedo (a estrada)", "a estrada"],
   ["covadonga (cangas de onis)", "cangas de onis"],
 ]);
+// Estas etiquetas abarcan varios municipios. Conservar el vínculo original.
+const areas = new Map([
+  ["valle del jerte", ["Extremadura", "Cáceres"]],
+  ["valle del ambroz", ["Extremadura", "Cáceres"]],
+  ["arriondas y ribadesella", ["Principado de Asturias", "Asturias"]],
+  ["guadix y baza", ["Andalucía", "Granada"]],
+]);
 function resolve(scope, comunidad, provincia, municipio) {
   const regional = /regional|autonom/.test(key(scope));
   if (regional && comunidad)
@@ -46,6 +53,12 @@ function resolve(scope, comunidad, provincia, municipio) {
     return { comunidad: regions.get(key(municipio)) };
   if (!regional && !/municipal|local/.test(key(scope))) return {};
   const name = key(municipio);
+  if (!regional && areas.has(name)) {
+    const [c, p] = areas.get(name);
+    if ((comunidad && key(c) !== key(comunidad)) ||
+        (provincia && key(p) !== key(provincia))) return {};
+    return { comunidad: c, provincia: p };
+  }
   const candidates = (index.get(aliases.get(name) || name) || []).filter(
     (item) =>
       (!comunidad || key(item.comunidad) === key(comunidad)) &&

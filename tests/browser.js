@@ -108,12 +108,16 @@ const { tables } = require("./mock");
       description: "Celebración nacional en todas las comunidades.",
     });
     await page.getByLabel(/Visible en la web/).check();
+    await page.getByLabel("Subir programa en PDF").setInputFiles({
+      name: "feria.pdf", mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+    });
     await button("Guardar y publicar");
     await page.waitForTimeout(500);
     assert.ok(
       tables[1].some(
         (row) =>
-          row.Nombre === "Día de prueba" && row.Estado.value === "Publicada",
+          row.Nombre === "Día de prueba" && row["Programa PDF"]?.length === 1 && row.Estado.value === "Publicada",
       ),
     );
     await page.goto("https://local.test/#explorar");

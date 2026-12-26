@@ -318,7 +318,7 @@ function decodeUpload(upload, kind) {
   const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
   const isGif = head.subarray(0, 3).toString("ascii") === "GIF";
   const isWebp = head.subarray(0, 4).toString("ascii") === "RIFF" && head.subarray(8, 12).toString("ascii") === "WEBP";
-  const isPdf = head.subarray(0, 4).toString("ascii") === "%PDF";
+  const isPdf = head.subarray(0, 5).equals(Buffer.from("%PDF-"));
   if (kind === "imagen" && !({"image/jpeg":isJpeg,"image/png":isPng,"image/gif":isGif,"image/webp":isWebp})[mime]) {
     throw httpError(400, "Ese archivo no parece una imagen válida.");
   }
@@ -774,7 +774,7 @@ async function buildFiestaPayload(form, options = {}) {
   }
 
   // Archivos: se conservan los existentes salvo subida nueva o retirada expresa.
-  const existingMap = options.existingRow ? rowByNorm(options.existingRow) : new Map();
+  // Omitir los archivos sin cambios conserva sus nombres y metadatos.
   const fileGroups = [
     ["cartel", ALIASES.cartel, options.cartelFiles, options.quitarCartel],
     ["programa", ALIASES.programa, options.programaFiles, options.quitarPrograma],
@@ -788,11 +788,6 @@ async function buildFiestaPayload(form, options = {}) {
       setPayloadField(payload, field, newFiles);
     } else if (quitar) {
       setPayloadField(payload, field, []);
-    } else if (options.existingRow) {
-      const existingFiles = filesValue(getFieldValue(existingMap, aliases))
-        .filter((file) => file.name)
-        .map((file) => ({ name: file.name }));
-      if (existingFiles.length) setPayloadField(payload, field, existingFiles);
     }
   }
   for (const key of ["nombre","mes","dia","fecha","tipo","descripcion"]) {

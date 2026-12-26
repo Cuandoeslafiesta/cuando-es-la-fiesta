@@ -10,7 +10,7 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Documentación de las cinco tablas consultada con sesión iniciada. No se ha usado un token real para escribir ni se han comprobado todas las relaciones fila a fila |
-| Pruebas | 18 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 20 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -18,7 +18,7 @@
 
 ### 1. Comprobar el esquema sin modificar registros
 
-En [Baserow](https://baserow.io/) abre el espacio que contiene Fiestas. En el menú del espacio entra en **Settings → Database tokens** (en algunas versiones, menú de cuenta → Settings → Database tokens). Crea un token temporal llamado `FIE004-lectura`. En **Permissions** quita el acceso global y concede solo **Read** en Fiestas, Solicitudes y las tablas territoriales que existan. Deja Create, Update y Delete desactivados. No hace falta una contraseña de usuario ni un JWT de administrador.
+En [Baserow](https://baserow.io/) abre el espacio que contiene Fiestas. En el menú del espacio entra en **Settings → Database tokens** (en algunas versiones, menú de cuenta → Settings → Database tokens). Usa el token temporal ya creado llamado `FIE004-lectura`. En **Permissions** quita el acceso global y concede solo **Read** en Fiestas, Solicitudes y las tablas territoriales que existan. Deja Create, Update y Delete desactivados. No hace falta una contraseña de usuario ni un JWT de administrador.
 
 La captura de la base Fiestas 906884 confirma los cinco identificadores. Para la auditoría de esta base solo hace falta configurar BASEROW_AUDIT_TOKEN. Los cinco valores restantes ya están incorporados como predeterminados de lectura. El importador bloquea escrituras en esas tablas. Para una copia, abre cada tabla y toma el número que sigue a `/table/` en la URL. Comprueba los dos identificadores de partida. Si hay una sola tabla mixta o faltan niveles, no inventes identificadores ni crees tablas reales. En la copia de trabajo de esta rama, con Node 24, crea un archivo privado `.env.audit` en la raíz, excluido de Git, con estas claves y sus valores. Usa un editor local, sin copiar secretos al chat ni introducirlos en el historial del terminal.
 
@@ -42,9 +42,9 @@ El primer control solicita solo definiciones de campos. Contrasta nombres altern
 
 ### 2. Conciliar ubicaciones
 
-La respuesta pública omite provincia y comunidad en las 149 fichas municipales y usa el campo Municipio en las 19 regionales. Esto no demuestra que esas columnas falten en la base. El código puede deducir una comunidad para 164 de las 168 fichas con ubicación a partir de nombres y equivalencias. La inferencia es para la presentación y no sustituye enlaces. Al editar otros campos se omiten los campos territoriales si el ámbito y lugar se mantienen.
+La respuesta pública omite provincia y comunidad en las 149 fichas municipales y usa el campo Municipio en las 19 regionales. Esto no demuestra que esas columnas falten en la base. El código puede deducir una comunidad para las 168 fichas con ubicación a partir de nombres y equivalencias. La inferencia es para la presentación y no sustituye enlaces. Al editar otros campos se omiten los campos territoriales si el ámbito y lugar se mantienen.
 
-Quedan **Valle del Jerte**, **Valle del Ambroz**, **Arriondas y Ribadesella** y **Guadix y Baza**. Conservar sus vínculos históricos. Revisar si se requiere más de un municipio o una ubicación comarcal antes de convertirlos. Tampoco se deben convertir las filas regionales en municipios por coincidencia de nombre.
+La presentación asigna Cáceres a **Valle del Jerte** y **Valle del Ambroz**, Asturias a **Arriondas y Ribadesella** y Granada a **Guadix y Baza**. Estas cuatro equivalencias no asignan un municipio único. Conservar sus vínculos históricos. Revisar si se requiere más de un municipio o una ubicación comarcal antes de convertirlos. Tampoco se deben convertir las filas regionales en municipios por coincidencia de nombre.
 
 Para el ensayo, usar únicamente una base independiente, sin datos personales ni enlaces a tablas reales. Verificar los límites gratuitos antes de copiar filas. El catálogo completo representa 19 comunidades o ciudades autónomas, 52 códigos provinciales y 8.132 municipios. Si no caben, seguir con el JSON local y la simulación. No contratar ampliaciones.
 
@@ -91,3 +91,10 @@ El adaptador del esquema actual conserva Municipio al editar sin cambio territor
 Las solicitudes utilizan Municipio propuesto, Provincia propuesta, Fecha propuesta y estado Nueva. El plan, organizador, modalidad, fechas de presentación, comunidad, tipo, web y pago se conservan en Notas internas con el mismo prefijo. Al aprobar se vincula Fiesta creada y se marca Publicada. Los campos privados quedan fuera de la API pública. Sitio web se reconoce como enlace oficial. Las copias no heredan relaciones a solicitudes.
 
 La automatización de Baserow «Aviso nueva solicitud de publicación» figura como Draft. No se activó ni se probó. Mantener una sola vía de aviso de entrada para evitar duplicados. Antes de producción comprobar en una copia el formato de fecha, la conservación de las líneas JSON tras editar texto enriquecido, los enlaces, la subida de archivos y el flujo de revisión. Faltan SMTP y la prueba de entrega autorizada.
+
+
+## Ensayo de archivos
+
+En la documentación de la base, Fiestas utiliza Cartel, Programa PDF y Galería (13452805 a 13452807). Solicitudes tiene Cartel y Programa PDF (13452808 y 13452809). Se simuló la carga multipart y la recuperación de referencias, el paso de solicitud a fiesta, la edición sin tocar archivos, la copia, sustitución y retirada. Chromium probó la selección de PDF desde el panel. Los bytes de ensayo comprueban el transporte y la cabecera, sin validar la representación de páginas.
+
+La descarga consulta el catálogo publicado en cada petición. Rechaza referencias de borradores o retiradas, comprueba el origen de cada salto, la firma inicial del PDF y un máximo de 4.200.000 bytes. El nombre admite caracteres Unicode. Comprobar con archivos de ensayo en Vercel el dominio final de descarga y la estabilidad de las URL de Baserow antes de producción.

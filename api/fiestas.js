@@ -145,15 +145,17 @@ async function descargarPrograma(req, res, programaUrl) {
   // Las redirecciones se siguen a mano y cada destino se valida igual, para
   // que un enlace de Baserow no pueda saltar a un servidor ajeno.
   const esBaserow = (u) =>
-    u.protocol === "https:" &&
+    u.protocol === "https:" && !u.port && !u.username && !u.password &&
     (u.hostname === "baserow.io" || u.hostname.endsWith(".baserow.io"));
   if (!esBaserow(destino)) {
     return res.status(400).json({ error: "El programa debe estar alojado en Baserow." });
   }
+  const signal = AbortSignal.timeout(12000);
   let upstream = null;
   for (let salto = 0; salto < 5; salto++) {
-    upstream = await fetch(destino, { redirect: "manual" });
+    upstream = await fetch(destino, { redirect: "manual", signal });
     if (upstream.status < 300 || upstream.status >= 400) break;
+    await upstream.body?.cancel();
     const siguiente = upstream.headers.get("location");
     if (!siguiente) break;
     try { destino = new URL(siguiente, destino); } catch { destino = null; }
@@ -169,14 +171,25 @@ async function descargarPrograma(req, res, programaUrl) {
     return res.status(502).json({ error: "No se pudo descargar el programa. Inténtalo de nuevo." });
   }
   const nombre = nombreDescarga(req.query?.nombre);
-  const bytes = Buffer.from(await upstream.arrayBuffer());
-  res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename="${nombre.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
-  );
+  const limit = 4200000;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of upstream.body) {
+    size += chunk.length;
+    if (size > limit) return res.status(413).json({ error: "El programa supera 4,2 MB." });
+    chunks.push(chunk);
+  }
+  const bytes = Buffer.concat(chunks);
+  if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
+    return res.status(415).json({ error: "El archivo no es un PDF." });
+  const fallback = nombre.replace(/[^a-zA-Z0-9._ -]/g, "_");
+  const encoded = encodeURIComponent(nombre.toWellFormed()).replace(/'/g, "%27");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Disposition",
+    `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
   res.setHeader("Content-Length", String(bytes.length));
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   res.status(200);
   res.end(bytes);
 }
@@ -190,10 +203,6 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    if (req.query?.programa) {
-      return await descargarPrograma(req, res, String(req.query.programa));
-    }
-
     const token = env.api;
     if (!token) {
       // Sin clave, la web usa su catálogo incluido; este aviso queda en la
@@ -208,6 +217,13 @@ module.exports = async function handler(req, res) {
       .map(limpiarFila)
       .filter((f) => f.nombre && estaPublicada(f.estado));
 
+    if (req.query?.programa) {
+      const url = String(req.query.programa);
+      if (!fiestas.some(f => Array.isArray(f.programaPdf) &&
+          f.programaPdf.some(file => file?.url === url)))
+        return res.status(404).json({ error: "Programa no publicado." });
+      return await descargarPrograma(req, res, url);
+    }
     // Evita servir fichas retiradas después de guardar en el panel.
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({

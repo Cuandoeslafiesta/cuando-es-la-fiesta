@@ -290,6 +290,10 @@ test("editar una fiesta histórica no sustituye su enlace territorial", async ()
   assert.deepEqual(existing.Municipio, [{ id: 100, value: "Toledo" }]);
   assert.equal(existing.Provincia, undefined);
 });
+const pdf = { name: "programa.pdf", mimeType: "application/pdf",
+  dataBase64: Buffer.from("%PDF-1.4\n%%EOF").toString("base64") };
+const png = { name: "cartel.png", mimeType: "image/png",
+  dataBase64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" };
 test("906884: alta sin fila territorial, revisión, privacidad y copia", async () => {
   process.env.TEST_SCHEMA = "906884";
   const schema = require("./base906884"),
@@ -299,6 +303,8 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
   const data = {
     ...form,
     fiestaName: "Romería nueva",
+    programa: pdf,
+    cartel: png,
     organizerType: "ayuntamiento",
     organizerName: "Entidad",
     plan: "destacada",
@@ -322,6 +328,8 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
   const published = (await call("public")).fiestas.find(
     (f) => f.id === saved.fiesta.id,
   );
+  assert.equal(published.programaPdf[0].url, request["Programa PDF"][0].url);
+  assert.equal(published.cartel[0].url, request.Cartel[0].url);
   assert.equal(published.enlaceOficial, data.website);
   assert.equal(published.provincia, "Toledo");
   assert.doesNotMatch(
@@ -337,4 +345,43 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
   });
   assert.equal(regional.fiesta.comunidad, form.comunidad);
   delete process.env.TEST_SCHEMA;
+});
+test("906884: adjuntos, copia, sustitución y retirada de programas", async (t) => {
+  process.env.TEST_SCHEMA = "906884";
+  t.after(() => delete process.env.TEST_SCHEMA);
+  const { fiesta } = await call("guardar-fiesta", {
+    form: { ...form, name: "Fiesta local", hidden: false },
+    programa: pdf, galeria: [png, png],
+  });
+  assert.equal(fiesta.galeriaUrls.length, 2);
+  const edit = { ...form, id: fiesta.id, hidden: false };
+  const saved = await call("guardar-fiesta", { form: edit });
+  assert.deepEqual(saved.fiesta.galeriaUrls, fiesta.galeriaUrls);
+  const copy = await call("duplicar-fiesta", { id: fiesta.id });
+  assert.equal(copy.fiesta.programaUrl, fiesta.programaUrl);
+  const download = async (programa) => {
+    const response = {
+      setHeader(k, v) { this[k] = v; },
+      status(code) { this.code = code; return this; },
+      end(bytes) { this.bytes = bytes; },
+      json(data) { this.error = data.error; },
+    };
+    await catalog({method: "GET", query: {programa, nombre: "Romería 🎉"}}, response);
+    return response;
+  };
+  const result = await download(fiesta.programaUrl);
+  assert.equal(result.code, 200);
+  assert.deepEqual(result.bytes, Buffer.from(pdf.dataBase64, "base64"));
+  assert.match(result["Content-Disposition"], /Romer%C3%ADa/);
+  const row = tables[1].find(r => r.id === fiesta.id);
+  const original = row["Programa PDF"];
+  row["Programa PDF"] = row["Galería"];
+  assert.equal((await download(fiesta.galeriaUrls[0])).code, 415);
+  row["Programa PDF"] = original;
+  const changed = await call("guardar-fiesta", {form: edit, programa: pdf, quitarGaleria: true});
+  assert.deepEqual(changed.fiesta.galeriaUrls, []);
+  assert.notEqual(changed.fiesta.programaUrl, fiesta.programaUrl);
+  assert.equal((await download(fiesta.programaUrl)).code, 404);
+  await call("guardar-fiesta", {form: edit, quitarPrograma: true});
+  assert.equal((await download(changed.fiesta.programaUrl)).code, 404);
 });

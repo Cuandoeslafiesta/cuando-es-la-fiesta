@@ -84,7 +84,17 @@ test("territorios históricos y lugares compuestos", () => {
     "Castilla-La Mancha",
   );
   assert.deepEqual(resolve("Municipal", "", "Cádiz", "Toledo"), {});
-  assert.deepEqual(resolve("Municipal", "", "", "Guadix y Baza"), {});
+  assert.deepEqual(resolve("Municipal", "", "Cádiz", "Guadix y Baza"), {});
+});
+test("Áreas históricas sin asignar un municipio arbitrario", () => {
+  for (const [area, provincia] of [["Guadix y Baza","Granada"],
+    ["Valle del Jerte","Cáceres"], ["Valle del Ambroz","Cáceres"],
+    ["Arriondas y Ribadesella","Asturias"]]) {
+    const place = resolve("Municipal", "", "", area);
+    assert.equal(place.provincia, provincia);
+    assert.ok(require("../assets/ine.json")[place.comunidad][provincia]);
+    assert.equal(place.municipio, undefined);
+  }
 });
 test("metadatos de tipos, enlaces y opciones insuficientes", () => {
   const fields = [

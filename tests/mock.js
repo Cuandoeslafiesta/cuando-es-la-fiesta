@@ -20,11 +20,23 @@ const names =
     "|",
   );
 let sequence = 0;
+const files = new Map();
 global.fetch = async (url, options = {}) => {
+  if (url instanceof URL) {
+    const file = [...files.values()].find(item => item.info.url === url.href);
+    if (!file) throw Error("Archivo desconocido");
+    return new Response(file.blob);
+  }
   const [, kind, table, id] =
     url.match(/database\/(fields|rows)\/table\/(\d+)\/(\d+)?/) || [];
-  if (!kind && url.includes("upload-file"))
-    return Response.json({ name: "upload.pdf" });
+  if (!kind && url.includes("upload-file")) {
+    const blob = options.body.get("file");
+    const name = files.size + "-" + blob.name;
+    const info = { name, visible_name: blob.name, mime_type: blob.type,
+      url: "https://files.baserow.io/media/" + name };
+    files.set(name, { info, blob });
+    return Response.json(info);
+  }
   if (!kind) throw Error("unexpected request");
   if (process.env.TEST_SCHEMA === "906884") {
     if (table === "1407198" && !options.method)
@@ -42,6 +54,8 @@ global.fetch = async (url, options = {}) => {
           );
           if (!data[key]) throw Error("Opción desconocida " + value);
         }
+        if (field.type === "file")
+          data[key] = value.map(file => files.get(file.name).info);
         if (field.type === "link_row") data[key] = value.map((id) => ({ id }));
       }
       options.body = JSON.stringify(data);
