@@ -10,7 +10,7 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Baserow respondió HTTP 401 a las consultas de metadatos de 1407199 y 1407200 sin token. No se consultaron solicitudes privadas. El panel existente indica que está configurado |
-| Pruebas | 16 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 17 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -77,3 +77,7 @@ Guarda la clave únicamente como `GMAIL_APP_PASSWORD` en un archivo local privad
 ## Reproducción local
 
 Con Node 24, `npm ci`, `npm test` y `npm run browser`. El navegador se toma de `CHROMIUM` o de /usr/bin/chromium. `node scripts/publica.js` consulta solo la API pública y muestra recuentos. `npm run build` genera dist con HTML y recursos estáticos. Las funciones de Vercel se mantienen en api. No se requieren tokens reales para la batería local.
+
+### Esquema documentado de Comunidades
+
+En la tabla 1407196, Nombre es el texto principal. Código y Slug son textos, Activa es booleano y Provincias enlaza con 1407197. El inventario comprueba los cinco campos y verifica la reciprocidad de los enlaces con las filas de Provincias. Código no se interpreta automáticamente como Código INE. Las respuestas de ejemplo de la documentación no acreditan el número de filas ni sus valores reales.

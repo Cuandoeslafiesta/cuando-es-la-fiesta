@@ -18,10 +18,56 @@ async function request(path, token, body) {
   if (!res.ok) throw Error("Error de Baserow " + res.status + " en " + path);
   return res.json();
 }
+// Esquema documentado de Comunidades, base 906884. Código es texto libre.
+function checkRegions(fields, provinceId) {
+  for (const [id, name, type] of [
+    [13452404, "Nombre", "text"],
+    [13452409, "Código", "text"],
+    [13452410, "Slug", "text"],
+    [13452411, "Activa", "boolean"],
+    [13452416, "Provincias", "link_row"],
+  ]) {
+    const field = fields.find((f) => f.id === id);
+    if (
+      field?.name !== name ||
+      field.type !== type ||
+      (name === "Nombre" && !field.primary) ||
+      (name === "Provincias" &&
+        String(field.link_row_table_id) !== String(provinceId))
+    )
+      throw Error("Revisar el campo de Comunidades " + name);
+  }
+}
+function checkLinks(regions, provinces) {
+  const owners = new Map();
+  for (const region of regions.rows) {
+    if (!Array.isArray(region.Provincias))
+      throw Error("Falta la relación Provincias");
+    for (const { id } of region.Provincias) {
+      if (owners.has(id))
+        throw Error("Provincia repetida en Comunidades: " + id);
+      owners.set(id, region.id);
+    }
+  }
+  for (const row of provinces.rows) {
+    const parent = row[provinces.link];
+    if (
+      !owners.has(row.id) ||
+      !Array.isArray(parent) ||
+      parent.length !== 1 ||
+      owners.get(row.id) !== parent[0].id
+    )
+      throw Error("Relación territorial inconsistente en provincia " + row.id);
+    owners.delete(row.id);
+  }
+  if (owners.size) throw Error("Hay provincias enlazadas fuera del inventario");
+}
 async function load(id, token, parent) {
   if (!/^\d+$/.test(id))
     throw Error("Falta un identificador de tabla territorial.");
   const fields = await request("fields/table/" + id + "/", token);
+  if (id === real.BASEROW_COMUNIDADES_TABLE_ID)
+    checkRegions(fields, real.BASEROW_PROVINCIAS_TABLE_ID);
   const name = fields.find((f) => f.primary);
   const link =
     parent &&
@@ -126,12 +172,10 @@ async function main(apply) {
     throw Error(
       apply ? "Falta BASEROW_SYNC_TOKEN" : "Falta BASEROW_AUDIT_TOKEN",
     );
-  const ids = ["COMUNIDADES", "PROVINCIAS", "MUNICIPIOS"].map(
-    (key) => {
-      const field = "BASEROW_" + key + "_TABLE_ID";
-      return process.env[field] || (!apply && real[field]);
-    },
-  );
+  const ids = ["COMUNIDADES", "PROVINCIAS", "MUNICIPIOS"].map((key) => {
+    const field = "BASEROW_" + key + "_TABLE_ID";
+    return process.env[field] || (!apply && real[field]);
+  });
   if (
     new Set(ids).size !== 3 ||
     ids.some(
@@ -150,6 +194,8 @@ async function main(apply) {
   const regions = await load(ids[0], token);
   regions.label = "comunidad";
   const provinces = await load(ids[1], token, regions);
+  if (ids[0] === real.BASEROW_COMUNIDADES_TABLE_ID)
+    checkLinks(regions, provinces);
   provinces.label = "provincia";
   const towns = await load(ids[2], token, provinces);
   const a = [],
@@ -219,4 +265,4 @@ if (require.main === module)
     console.error(err.message);
     process.exitCode = 1;
   });
-module.exports = { plan, main };
+module.exports = { plan, main, checkRegions, checkLinks };

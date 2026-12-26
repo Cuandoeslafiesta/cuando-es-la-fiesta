@@ -151,15 +151,46 @@ test("el inventario rechaza paginación incompleta sin escribir", async () => {
 test("las tablas reales solo se admiten para inventario", async () => {
   const { main } = require("../scripts/territorios");
   const ids = require("../api/_tablas");
-  Object.assign(process.env,ids,{BASEROW_SYNC_TOKEN:"mock",BASEROW_AUDIT_TOKEN:"mock"});
-  const calls=[];
-  global.fetch=async (url,options)=>{
-    calls.push([url,options.method]);
-    return Response.json([], {status:401});
+  Object.assign(process.env, ids, {
+    BASEROW_SYNC_TOKEN: "mock",
+    BASEROW_AUDIT_TOKEN: "mock",
+  });
+  const calls = [];
+  global.fetch = async (url, options) => {
+    calls.push([url, options.method]);
+    return Response.json([], { status: 401 });
   };
-  await assert.rejects(main(true),/identificadores/);
-  assert.equal(calls.length,0);
-  for(const key of Object.keys(ids))delete process.env[key];
-  await assert.rejects(main(false),/401/);
-  assert.deepEqual(calls,[["https://api.baserow.io/api/database/fields/table/1407196/","GET"]]);
+  await assert.rejects(main(true), /identificadores/);
+  assert.equal(calls.length, 0);
+  for (const key of Object.keys(ids)) delete process.env[key];
+  await assert.rejects(main(false), /401/);
+  assert.deepEqual(calls, [
+    ["https://api.baserow.io/api/database/fields/table/1407196/", "GET"],
+  ]);
+});
+test("Comunidades 906884 conserva Código y verifica ambos sentidos del enlace", () => {
+  const { checkRegions, checkLinks } = require("../scripts/territorios");
+  const fields = [
+    { id: 13452404, name: "Nombre", type: "text", primary: true },
+    { id: 13452409, name: "Código", type: "text" },
+    { id: 13452410, name: "Slug", type: "text" },
+    { id: 13452411, name: "Activa", type: "boolean" },
+    {
+      id: 13452416,
+      name: "Provincias",
+      type: "link_row",
+      link_row_table_id: 1407197,
+    },
+  ];
+  checkRegions(fields, "1407197");
+  assert.throws(() => checkRegions(fields, "1407198"), /Provincias/);
+  const regions = { rows: [{ id: 1, Código: "AND", Provincias: [{ id: 2 }] }] };
+  const provinces = {
+    link: "Comunidad",
+    rows: [{ id: 2, Comunidad: [{ id: 1 }] }],
+  };
+  checkLinks(regions, provinces);
+  assert.equal(regions.rows[0].Código, "AND");
+  provinces.rows[0].Comunidad = [{ id: 3 }];
+  assert.throws(() => checkLinks(regions, provinces), /inconsistente/);
 });
