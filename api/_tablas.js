@@ -1,0 +1,8 @@
+// Base Fiestas 906884. Identificadores disponibles exclusivamente para lectura.
+module.exports = {
+  BASEROW_COMUNIDADES_TABLE_ID: "1407196",
+  BASEROW_PROVINCIAS_TABLE_ID: "1407197",
+  BASEROW_MUNICIPIOS_TABLE_ID: "1407198",
+  BASEROW_FIESTAS_TABLE_ID: "1407199",
+  BASEROW_SOLICITUDES_TABLE_ID: "1407200",
+};

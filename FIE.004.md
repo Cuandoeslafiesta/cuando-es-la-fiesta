@@ -10,7 +10,7 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Baserow respondió HTTP 401 a las consultas de metadatos de 1407199 y 1407200 sin token. No se consultaron solicitudes privadas. El panel existente indica que está configurado |
-| Pruebas | 15 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 16 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -20,15 +20,15 @@
 
 En [Baserow](https://baserow.io/) abre el espacio que contiene Fiestas. En el menú del espacio entra en **Settings → Database tokens** (en algunas versiones, menú de cuenta → Settings → Database tokens). Crea un token temporal llamado `FIE004-lectura`. En **Permissions** quita el acceso global y concede solo **Read** en Fiestas, Solicitudes y las tablas territoriales que existan. Deja Create, Update y Delete desactivados. No hace falta una contraseña de usuario ni un JWT de administrador.
 
-Abre cada tabla y toma el número que sigue a `/table/` en la URL. Comprueba los dos identificadores de partida. Si hay una sola tabla mixta o faltan niveles, no inventes identificadores ni crees tablas reales. En la copia de trabajo de esta rama, con Node 24, crea un archivo privado `.env.audit` en la raíz, excluido de Git, con estas claves y sus valores. Usa un editor local, sin copiar secretos al chat ni introducirlos en el historial del terminal.
+La captura de la base Fiestas 906884 confirma los cinco identificadores. Para la auditoría de esta base solo hace falta configurar BASEROW_AUDIT_TOKEN. Los cinco valores restantes ya están incorporados como predeterminados de lectura. El importador bloquea escrituras en esas tablas. Para una copia, abre cada tabla y toma el número que sigue a `/table/` en la URL. Comprueba los dos identificadores de partida. Si hay una sola tabla mixta o faltan niveles, no inventes identificadores ni crees tablas reales. En la copia de trabajo de esta rama, con Node 24, crea un archivo privado `.env.audit` en la raíz, excluido de Git, con estas claves y sus valores. Usa un editor local, sin copiar secretos al chat ni introducirlos en el historial del terminal.
 
 ```dotenv
 BASEROW_AUDIT_TOKEN=
 BASEROW_FIESTAS_TABLE_ID=1407199
 BASEROW_SOLICITUDES_TABLE_ID=1407200
-BASEROW_COMUNIDADES_TABLE_ID=
-BASEROW_PROVINCIAS_TABLE_ID=
-BASEROW_MUNICIPIOS_TABLE_ID=
+BASEROW_COMUNIDADES_TABLE_ID=1407196
+BASEROW_PROVINCIAS_TABLE_ID=1407197
+BASEROW_MUNICIPIOS_TABLE_ID=1407198
 ```
 
 Ejecuta `npm ci` y luego los controles de lectura. El segundo requiere las tres tablas territoriales. Para continuar en Cloud también se pueden inyectar estas mismas claves mediante el almacén de secretos del entorno y utilizar `npm run schema` y `npm run inventory`. Si el entorno exige proxy, usa Node 24 con `--use-env-proxy`.

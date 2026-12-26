@@ -1,3 +1,4 @@
+const real = require("../api/_tablas");
 // Importación aditiva para tablas enlazadas. Nunca se ejecuta desde la web.
 const ine = require("../assets/ine.json");
 const root = "https://api.baserow.io/api/database/";
@@ -126,13 +127,17 @@ async function main(apply) {
       apply ? "Falta BASEROW_SYNC_TOKEN" : "Falta BASEROW_AUDIT_TOKEN",
     );
   const ids = ["COMUNIDADES", "PROVINCIAS", "MUNICIPIOS"].map(
-    (key) => process.env["BASEROW_" + key + "_TABLE_ID"],
+    (key) => {
+      const field = "BASEROW_" + key + "_TABLE_ID";
+      return process.env[field] || (!apply && real[field]);
+    },
   );
   if (
     new Set(ids).size !== 3 ||
     ids.some(
       (id) =>
-        !/^\d+$/.test(id) ||
+        !/^[1-9]\d*$/.test(id) ||
+        (apply && Object.values(real).includes(id)) ||
         [
           "1407199",
           "1407200",

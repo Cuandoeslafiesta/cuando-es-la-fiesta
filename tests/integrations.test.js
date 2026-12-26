@@ -25,7 +25,7 @@ test("Preview sin herencia de secretos, credenciales repetidas ni tablas reales"
     config({ ...vars, PREVIEW_BASEROW_PANEL_TOKEN: "private" }).panel,
     undefined,
   );
-  for (const id of ["1407199", "1407200", "61", "a/b"])
+  for (const id of [...Object.values(require("../api/_tablas")), "61", "a/b"])
     assert.equal(
       config({ ...vars, PREVIEW_BASEROW_SOLICITUDES_TABLE_ID: id }).panel,
       undefined,
@@ -147,4 +147,19 @@ test("el inventario rechaza paginación incompleta sin escribir", async () => {
     /Paginación inconsistente/,
   );
   assert.deepEqual(calls, ["GET", "GET"]);
+});
+test("las tablas reales solo se admiten para inventario", async () => {
+  const { main } = require("../scripts/territorios");
+  const ids = require("../api/_tablas");
+  Object.assign(process.env,ids,{BASEROW_SYNC_TOKEN:"mock",BASEROW_AUDIT_TOKEN:"mock"});
+  const calls=[];
+  global.fetch=async (url,options)=>{
+    calls.push([url,options.method]);
+    return Response.json([], {status:401});
+  };
+  await assert.rejects(main(true),/identificadores/);
+  assert.equal(calls.length,0);
+  for(const key of Object.keys(ids))delete process.env[key];
+  await assert.rejects(main(false),/401/);
+  assert.deepEqual(calls,[["https://api.baserow.io/api/database/fields/table/1407196/","GET"]]);
 });

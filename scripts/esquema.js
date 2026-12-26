@@ -1,3 +1,4 @@
+const real = require("../api/_tablas");
 // Solo GET de metadatos. No se consultan filas de fiestas ni de solicitudes.
 const { ALIASES, norm } = require("../api/_campos");
 const requestNames = {
@@ -32,7 +33,7 @@ const placeIds = {
   provincia: "PROVINCIAS",
   municipio: "MUNICIPIOS",
 };
-function inspect(fields, requests = false, env = process.env) {
+function inspect(fields, requests = false, env = {...real,...process.env}) {
   const issues = [];
   const lookup = new Map(fields.map((f) => [norm(f.name), f]));
   const aliases = {
@@ -136,8 +137,8 @@ async function main() {
   const token = process.env.BASEROW_AUDIT_TOKEN;
   if (!token) throw Error("Falta BASEROW_AUDIT_TOKEN de lectura");
   const ids = [
-    process.env.BASEROW_FIESTAS_TABLE_ID || "1407199",
-    process.env.BASEROW_SOLICITUDES_TABLE_ID || "1407200",
+    process.env.BASEROW_FIESTAS_TABLE_ID || real.BASEROW_FIESTAS_TABLE_ID,
+    process.env.BASEROW_SOLICITUDES_TABLE_ID || real.BASEROW_SOLICITUDES_TABLE_ID,
   ];
   if (ids[0] === ids[1] || ids.some((id) => !/^\d+$/.test(id)))
     throw Error("Revisar identificadores");

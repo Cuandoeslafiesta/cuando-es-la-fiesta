@@ -8,8 +8,7 @@ function config(env) {
   const solicitudes =
     read("BASEROW_SOLICITUDES_TABLE_ID") || (!preview && "1407200");
   const protectedIds = [
-    "1407199",
-    "1407200",
+    ...Object.values(require("./_tablas")),
     env.BASEROW_FIESTAS_TABLE_ID,
     env.BASEROW_SOLICITUDES_TABLE_ID,
   ];
