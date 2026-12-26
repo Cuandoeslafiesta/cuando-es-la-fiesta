@@ -32,11 +32,18 @@ const placeIds = {
   comunidad: "COMUNIDADES",
   provincia: "PROVINCIAS",
   municipio: "MUNICIPIOS",
+  creada: "FIESTAS",
 };
-function inspect(fields, requests = false, env = {...real,...process.env}) {
+function inspect(fields, requests = false, env = { ...real, ...process.env }) {
   const issues = [];
   const lookup = new Map(fields.map((f) => [norm(f.name), f]));
   const aliases = {
+    propuesta: ["municipio propuesto"],
+    territorio: ["provincia propuesta"],
+    inicio: ["fecha propuesta"],
+    notas: ["notas internas"],
+    creada: ["fiesta creada"],
+    fechaInicio: ["fecha de inicio"],
     ...ALIASES,
     ...(requests ? requestNames : {}),
     comunidad: ["comunidad de ambito", ...ALIASES.comunidad],
@@ -54,7 +61,22 @@ function inspect(fields, requests = false, env = {...real,...process.env}) {
         "consejo",
       ];
   const selected = {};
-  for (const key of [...required, ...extra]) {
+  const compact = requests
+    ? lookup.has("municipio propuesto")
+    : lookup.has("fecha de inicio") &&
+      !lookup.has("comunidad") &&
+      lookup.has("consejo");
+  const keys =
+    compact && requests
+      ? "nombre propuesta territorio inicio descripcion contacto correo telefono estado notas municipio creada cartel programa".split(
+          " ",
+        )
+      : compact
+        ? "nombre ambito municipio mes dia fecha fechaInicio tipo descripcion estado cartel programa enlace destacada galeria consejo estadoFecha".split(
+            " ",
+          )
+        : [...required, ...extra];
+  for (const key of keys) {
     const field = aliases[key].map((a) => lookup.get(norm(a))).find(Boolean);
     if (!field) {
       issues.push(key + ": ausente");
@@ -63,6 +85,12 @@ function inspect(fields, requests = false, env = {...real,...process.env}) {
     selected[key] = field;
     const type = field.type;
     const types = {
+      inicio: ["date"],
+      fechaInicio: ["date"],
+      notas: ["long_text"],
+      creada: ["link_row"],
+      propuesta: ["text"],
+      territorio: ["text"],
       cartel: ["file"],
       programa: ["file"],
       galeria: ["file"],
@@ -98,7 +126,7 @@ function inspect(fields, requests = false, env = {...real,...process.env}) {
       const groups = {
         estado: requests
           ? [
-              ["pendiente", "pendiente de revision"],
+              ["nueva", "pendiente", "pendiente de revision"],
               ["aprobada", "aprobado", "aceptada", "publicada"],
               ["rechazada", "rechazado", "no aprobada"],
             ]
@@ -138,7 +166,8 @@ async function main() {
   if (!token) throw Error("Falta BASEROW_AUDIT_TOKEN de lectura");
   const ids = [
     process.env.BASEROW_FIESTAS_TABLE_ID || real.BASEROW_FIESTAS_TABLE_ID,
-    process.env.BASEROW_SOLICITUDES_TABLE_ID || real.BASEROW_SOLICITUDES_TABLE_ID,
+    process.env.BASEROW_SOLICITUDES_TABLE_ID ||
+      real.BASEROW_SOLICITUDES_TABLE_ID,
   ];
   if (ids[0] === ids[1] || ids.some((id) => !/^\d+$/.test(id)))
     throw Error("Revisar identificadores");

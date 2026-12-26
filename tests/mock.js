@@ -26,6 +26,27 @@ global.fetch = async (url, options = {}) => {
   if (!kind && url.includes("upload-file"))
     return Response.json({ name: "upload.pdf" });
   if (!kind) throw Error("unexpected request");
+  if (process.env.TEST_SCHEMA === "906884") {
+    if (table === "1407198" && !options.method)
+      return Response.json({ results: [], next: null });
+    const fields = require("./base906884")[table];
+    if (kind === "fields") return Response.json(fields);
+    if (options.body) {
+      const data = JSON.parse(options.body);
+      for (const [key, value] of Object.entries(data)) {
+        const field = fields.find((item) => item.name === key);
+        if (!field) throw Error("Campo desconocido " + key);
+        if (field.type === "single_select") {
+          data[key] = field.select_options.find(
+            (opt) => opt.value === value || opt.id === value,
+          );
+          if (!data[key]) throw Error("Opción desconocida " + value);
+        }
+        if (field.type === "link_row") data[key] = value.map((id) => ({ id }));
+      }
+      options.body = JSON.stringify(data);
+    }
+  }
   if (kind === "fields")
     return Response.json(
       names.map((name) => ({

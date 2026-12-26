@@ -290,3 +290,51 @@ test("editar una fiesta histórica no sustituye su enlace territorial", async ()
   assert.deepEqual(existing.Municipio, [{ id: 100, value: "Toledo" }]);
   assert.equal(existing.Provincia, undefined);
 });
+test("906884: alta sin fila territorial, revisión, privacidad y copia", async () => {
+  process.env.TEST_SCHEMA = "906884";
+  const schema = require("./base906884"),
+    inspect = require("../scripts/esquema");
+  assert.deepEqual(inspect(schema[1], false, require("../api/_tablas")), []);
+  assert.deepEqual(inspect(schema[2], true, require("../api/_tablas")), []);
+  const data = {
+    ...form,
+    fiestaName: "Romería nueva",
+    organizerType: "ayuntamiento",
+    organizerName: "Entidad",
+    plan: "destacada",
+    contactName: "Prueba",
+    contactEmail: "test@example.org",
+    website: "https://example.org",
+  };
+  const { id } = await call("solicitar", data, 201);
+  const request = tables[2].at(-1);
+  assert.equal(request.Estado.value, "Nueva");
+  assert.equal(request["Fecha propuesta"], "2027-08-03");
+  request["Notas internas"] += "\nAnotación manual";
+  const paid = await call("revisar-solicitud", { id, decision: "pagada" });
+  assert.equal(paid.datos.solicitudes.find((s) => s.id === id).paid, true);
+  assert.match(request["Notas internas"], /Anotación manual/);
+  const saved = await call("revisar-solicitud", { id, decision: "aprobar" });
+  assert.equal(request.Estado.value, "Publicada");
+  assert.equal(request["Fiesta creada"][0].id, saved.fiesta.id);
+  assert.equal(saved.fiesta.municipio, "Toledo");
+  assert.equal(saved.fiesta.featured, true);
+  const published = (await call("public")).fiestas.find(
+    (f) => f.id === saved.fiesta.id,
+  );
+  assert.equal(published.enlaceOficial, data.website);
+  assert.equal(published.provincia, "Toledo");
+  assert.doesNotMatch(
+    JSON.stringify(published),
+    /test@example|Anotación manual|FIE.004/,
+  );
+  const row = tables[1].at(-1);
+  row["Solicitudes de publicación"] = [{ id }];
+  await call("duplicar-fiesta", { id: row.id });
+  assert.equal(tables[1].at(-1)["Solicitudes de publicación"], undefined);
+  const regional = await call("guardar-fiesta", {
+    form: { ...form, ambito: "Regional", hidden: false },
+  });
+  assert.equal(regional.fiesta.comunidad, form.comunidad);
+  delete process.env.TEST_SCHEMA;
+});

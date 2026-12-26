@@ -37,7 +37,7 @@ const CAMPOS = {
   descripcion: ["descripcion", "descripcion de la fiesta"],
   noTePierdas: ["que no perderse", "no te pierdas", "destacado", "acto principal"],
   consejo: ["consejo", "consejo practico", "recomendacion"],
-  enlaceOficial: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
+  enlaceOficial: ["enlace oficial", "sitio web", "web oficial", "fuente", "enlace", "web", "url"],
   destacada: ["destacada", "destacado en portada", "premium"],
   organizador: ["organizador", "organiza", "entidad"],
   imagen: ["imagen", "foto", "fotografia"],
@@ -74,6 +74,7 @@ function estaPublicada(estado) {
 }
 
 function limpiarFila(fila) {
+  fila=require("./_compat").publicData(fila);
   const porClave = new Map(
     Object.entries(fila).map(([k, v]) => [claveNorm(k), v]),
   );

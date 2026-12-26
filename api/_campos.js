@@ -24,7 +24,7 @@ const ALIASES = {
     "destacado texto",
   ],
   consejo: ["consejo", "consejo practico", "recomendacion"],
-  enlace: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
+  enlace: ["enlace oficial", "sitio web", "web oficial", "fuente", "enlace", "web", "url"],
   destacada: ["destacada", "destacado en portada", "premium"],
   organizador: ["organizador", "organiza", "entidad"],
   cartel: ["cartel", "cartel oficial"],

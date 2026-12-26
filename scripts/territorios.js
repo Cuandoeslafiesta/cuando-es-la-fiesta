@@ -38,14 +38,14 @@ function checkRegions(fields, provinceId) {
       throw Error("Revisar el campo de Comunidades " + name);
   }
 }
-function checkLinks(regions, provinces) {
+function checkLinks(regions, provinces, reverse = "Provincias") {
   const owners = new Map();
   for (const region of regions.rows) {
-    if (!Array.isArray(region.Provincias))
-      throw Error("Falta la relación Provincias");
-    for (const { id } of region.Provincias) {
+    if (!Array.isArray(region[reverse]))
+      throw Error("Falta la relación " + reverse);
+    for (const { id } of region[reverse]) {
       if (owners.has(id))
-        throw Error("Provincia repetida en Comunidades: " + id);
+        throw Error("Enlace repetido en " + reverse + ": " + id);
       owners.set(id, region.id);
     }
   }
@@ -57,10 +57,12 @@ function checkLinks(regions, provinces) {
       parent.length !== 1 ||
       owners.get(row.id) !== parent[0].id
     )
-      throw Error("Relación territorial inconsistente en provincia " + row.id);
+      throw Error(
+        "Relación territorial inconsistente en " + reverse + " " + row.id,
+      );
     owners.delete(row.id);
   }
-  if (owners.size) throw Error("Hay provincias enlazadas fuera del inventario");
+  if (owners.size) throw Error("Enlaces fuera del inventario en " + reverse);
 }
 async function load(id, token, parent) {
   if (!/^\d+$/.test(id))
@@ -68,6 +70,36 @@ async function load(id, token, parent) {
   const fields = await request("fields/table/" + id + "/", token);
   if (id === real.BASEROW_COMUNIDADES_TABLE_ID)
     checkRegions(fields, real.BASEROW_PROVINCIAS_TABLE_ID);
+  const expected = {
+    [real.BASEROW_PROVINCIAS_TABLE_ID]: [
+      [13452405, "Nombre", "text"],
+      [13452412, "Código", "text"],
+      [13452413, "Slug", "text"],
+      [13452414, "Activa", "boolean"],
+      [13452415, "Comunidad", "link_row", 1407196],
+      [13452423, "Municipios", "link_row", 1407198],
+    ],
+    [real.BASEROW_MUNICIPIOS_TABLE_ID]: [
+      [13452406, "Nombre", "text"],
+      [13452417, "Código INE", "text"],
+      [13452418, "Slug", "text"],
+      [13452419, "Latitud", "number"],
+      [13452420, "Longitud", "number"],
+      [13452421, "Activo", "boolean"],
+      [13452422, "Provincia", "link_row", 1407197],
+      [13452434, "Fiestas", "link_row", 1407199],
+      [13452445, "Solicitudes de publicación", "link_row", 1407200],
+    ],
+  };
+  for (const [fieldId, label, type, target] of expected[id] || []) {
+    const f = fields.find((item) => item.id === fieldId);
+    if (
+      f?.name !== label ||
+      f.type !== type ||
+      (target && Number(f.link_row_table_id) !== target)
+    )
+      throw Error("Revisar " + label + " en " + id);
+  }
   const name = fields.find((f) => f.primary);
   const link =
     parent &&
@@ -198,6 +230,8 @@ async function main(apply) {
     checkLinks(regions, provinces);
   provinces.label = "provincia";
   const towns = await load(ids[2], token, provinces);
+  if (ids[1] === real.BASEROW_PROVINCIAS_TABLE_ID)
+    checkLinks(provinces, towns, "Municipios");
   const a = [],
     b = [],
     c = [];

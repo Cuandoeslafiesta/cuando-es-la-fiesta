@@ -1,6 +1,6 @@
 # FIE.004 · Validación de integraciones
 
-**Estado** — Vista previa preparada. Antes de plantear producción faltan el contraste privado del esquema, la conciliación territorial, las pruebas con tablas de ensayo y la autenticación SMTP. Esta guía actualiza los permisos de importación de FIE.003.
+**Estado** — Vista previa preparada. Antes de plantear producción faltan la conciliación territorial, las pruebas con tablas de ensayo y la autenticación SMTP. Esta guía actualiza los permisos de importación de FIE.003.
 
 ## Resultado comprobado
 
@@ -9,8 +9,8 @@
 | Integridad de FIE.003 | El commit local y remoto de partida coincide con `a27c535d788bc5164efc42310dfc83d50f0c9b40`. Git fsck correcto. Instalación limpia con npm ci y auditoría sin vulnerabilidades informadas |
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
-| Integración privada | Baserow respondió HTTP 401 a las consultas de metadatos de 1407199 y 1407200 sin token. No se consultaron solicitudes privadas. El panel existente indica que está configurado |
-| Pruebas | 17 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Integración privada | Documentación de las cinco tablas consultada con sesión iniciada. No se ha usado un token real para escribir ni se han comprobado todas las relaciones fila a fila |
+| Pruebas | 18 comprobaciones en Node y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
@@ -55,7 +55,7 @@ Solo para una futura carga en **copia aislada**, usar `BASEROW_SYNC_TOKEN` con R
 ### 3. Activar pruebas privadas en Vercel
 
 1. Abre [Deployments](https://vercel.com/cuando-es-la-fiesta/cuando-es-la-fiesta/deployments), filtra por `fie-004-validacion`, comprueba **Preview** y entra en **Visit** con la cuenta del equipo. Mantén activada la protección. La vista previa sin credenciales usa el catálogo incluido y no admite escrituras.
-2. En la base de ensayo de Baserow prepara Fiestas y Solicitudes con el esquema indicado en [FIE.003](FIE.003.md). Usa solo datos ficticios. Si duplicas el esquema comprueba que todos los enlaces apuntan a la copia. Para comprobar nuevas altas regionales debe haber Comunidad de ámbito o Comunidad editable.
+2. En la base de ensayo de Baserow prepara Fiestas y Solicitudes con el esquema de la base 906884 reproducido en [la prueba](tests/base906884.js). Usa solo datos ficticios. Si duplicas el esquema comprueba que todos los enlaces apuntan a la copia. La adaptación para 906884 admite altas regionales sin añadir una columna.
 3. En [Settings → Environment Variables](https://vercel.com/cuando-es-la-fiesta/cuando-es-la-fiesta/settings/environment-variables) selecciona **Preview** y limita a **fie-004-validacion**. Marca las claves y la contraseña como sensibles. No cambies valores de Production.
 
 | Variable | Valor o permiso mínimo |
@@ -81,3 +81,13 @@ Con Node 24, `npm ci`, `npm test` y `npm run browser`. El navegador se toma de `
 ### Esquema documentado de Comunidades
 
 En la tabla 1407196, Nombre es el texto principal. Código y Slug son textos, Activa es booleano y Provincias enlaza con 1407197. El inventario comprueba los cinco campos y verifica la reciprocidad de los enlaces con las filas de Provincias. Código no se interpreta automáticamente como Código INE. Las respuestas de ejemplo de la documentación no acreditan el número de filas ni sus valores reales.
+
+## Contraste con Baserow tras iniciar sesión
+
+Las cuadrículas de Fiestas muestran 19 comunidades, 49 provincias, 138 registros en Municipios, 178 fiestas y ninguna solicitud. Son 384 de 3.000 filas del plan gratuito. Los 138 registros incluyen ubicaciones regionales y compuestas. No se pueden descontar como si todos fueran municipios INE. La carga completa excedería el cupo. Se mantiene el catálogo oficial como JSON local, con vínculos a los registros compatibles. No se ha ejecutado una importación real.
+
+El adaptador del esquema actual conserva Municipio al editar sin cambio territorial. Para ubicaciones nuevas utiliza un vínculo si existe coincidencia válida y almacena el lugar de presentación en Consejo junto con Organizador y Qué no perderse. Es una línea JSON con prefijo [FIE.004] visible al editar directamente en Baserow. La API la separa del consejo para el lector. No borrar esa línea. Al no haber fila compatible, el enlace queda vacío y la web resuelve la ubicación con el texto guardado. El panel no crea municipios ni altera las tablas territoriales.
+
+Las solicitudes utilizan Municipio propuesto, Provincia propuesta, Fecha propuesta y estado Nueva. El plan, organizador, modalidad, fechas de presentación, comunidad, tipo, web y pago se conservan en Notas internas con el mismo prefijo. Al aprobar se vincula Fiesta creada y se marca Publicada. Los campos privados quedan fuera de la API pública. Sitio web se reconoce como enlace oficial. Las copias no heredan relaciones a solicitudes.
+
+La automatización de Baserow «Aviso nueva solicitud de publicación» figura como Draft. No se activó ni se probó. Mantener una sola vía de aviso de entrada para evitar duplicados. Antes de producción comprobar en una copia el formato de fecha, la conservación de las líneas JSON tras editar texto enriquecido, los enlaces, la subida de archivos y el flujo de revisión. Faltan SMTP y la prueba de entrega autorizada.

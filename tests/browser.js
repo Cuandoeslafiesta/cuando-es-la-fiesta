@@ -1,6 +1,7 @@
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
+process.env.TEST_SCHEMA = "906884";
 const { tables } = require("./mock");
 (async () => {
   const browser = await chromium.launch({
@@ -111,7 +112,8 @@ const { tables } = require("./mock");
     await page.waitForTimeout(500);
     assert.ok(
       tables[1].some(
-        (row) => row.Nombre === "Día de prueba" && row.Estado === "Publicada",
+        (row) =>
+          row.Nombre === "Día de prueba" && row.Estado.value === "Publicada",
       ),
     );
     await page.goto("https://local.test/#explorar");
