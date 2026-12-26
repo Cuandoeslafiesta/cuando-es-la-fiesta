@@ -294,13 +294,14 @@ async function getFields(tableId) {
 async function getRows(tableId) {
   const rows = [];
   let url = `/api/database/rows/table/${encodeURIComponent(tableId)}/?user_field_names=true&size=200&page=1`;
-  for (let page = 0; page < 20 && url; page++) {
+  for (let page = 0; page < 100 && url; page++) {
     const data = await baserow(url);
     rows.push(...(Array.isArray(data?.results) ? data.results : []));
     url = typeof data?.next === "string" && data.next.startsWith(`${BASEROW_API}/`)
       ? data.next.slice(BASEROW_API.length)
       : null;
   }
+  if (url) throw httpError(502, "Catálogo incompleto: límite de paginación alcanzado.");
   return rows;
 }
 async function createRow(tableId, payload) {
@@ -821,6 +822,14 @@ module.exports = async function handler(req, res) {
       }
       const body = await readBody(req);
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "eliminar-fiesta" || action === "eliminar-solicitud") {
+        const id = Number(body?.id);
+        if (!Number.isSafeInteger(id) || id < 1 || body?.confirmacion !== "ELIMINAR")
+          throw httpError(400, "Confirma expresamente la eliminación.");
+        const table = action === "eliminar-fiesta" ? FIESTAS_TABLE_ID : SOLICITUDES_TABLE_ID;
+        await baserow(`/api/database/rows/table/${table}/${id}/`, { method: "DELETE" });
+        return send(res, 200, { ok: true, datos: await loadDatos() });
+      }
       if (action === "revisar-solicitud") return send(res, 200, await revisarSolicitud(body));
     }
     return send(res, 404, { error: "Acción del panel no encontrada." });
