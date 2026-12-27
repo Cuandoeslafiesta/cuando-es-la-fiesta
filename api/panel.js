@@ -674,7 +674,7 @@ async function importRequests(body) {
   return {ok:true,ids};
 }
 
-function cleanForm(input) {
+function cleanForm(input, options = {}) {
   const {month,day,year} = input;
   if (![month,day,year].every(Number.isInteger) || year<1900 || year>2200 ||
       month<1 || month>12 || day<1 || day>new Date(Date.UTC(year,month,0)).getUTCDate())
@@ -730,7 +730,7 @@ function cleanForm(input) {
   } else if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
     throw httpError(400, "Completa comunidad, provincia y municipio.");
   }
-  if (form.ambito !== "Nacional" && (!Object.hasOwn(ine,form.comunidad) ||
+  if (!options.preserveTerritory && form.ambito !== "Nacional" && (!Object.hasOwn(ine,form.comunidad) ||
       (form.ambito === "Municipal" && !Object.hasOwn(ine[form.comunidad][form.provincia] || {},form.municipio))))
     throw httpError(400,"Selecciona un territorio del catálogo del INE.");
   if (form.sourceUrl && !URL.canParse(form.sourceUrl)) throw httpError(400,"URL no válida.");
@@ -1060,7 +1060,7 @@ async function syncSolicitudApproval(meta, action) {
   }
 }
 async function guardarFiesta(body, req, modeOverride, options = {}) {
-  const form = cleanForm(body?.form || body);
+  const form = cleanForm(body?.form || body, options);
   const mode = modeOverride || body?.modo || (form.hidden ? "borrador" : "publicar");
   if (!["borrador", "aprobar", "retirar", "publicar"].includes(mode))
     throw httpError(400, "Acción de ficha no válida.");
@@ -1424,13 +1424,13 @@ async function adjuntarPortadaIdTemporal(body, req) {
   const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
   const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
   return guardarFiesta({
-    form: { ...fiesta,
+    form: { ...fiesta, year: fiesta.year || 2027,
       fechaInicio: fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
       fechaFin: fiesta.fechaFin || fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
       organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
     cartel: body.cartel,
     modo: "borrador",
-  }, req, "borrador", { skipRefresh: true });
+  }, req, "borrador", { skipRefresh: true, preserveTerritory: true });
 }
 
 module.exports = async function handler(req, res) {
