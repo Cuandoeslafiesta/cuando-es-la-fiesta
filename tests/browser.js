@@ -2,7 +2,16 @@ const { chromium } = require("playwright");
 const fs = require("node:fs");
 const assert = require("node:assert/strict");
 process.env.TEST_SCHEMA = "906884";
+const demo = process.argv.includes("--demo");
 const { tables } = require("./mock");
+if (demo) {
+  for (const key of Object.keys(process.env))
+    if (key.startsWith("PREVIEW_")) delete process.env[key];
+  process.env.VERCEL_ENV = "preview";
+  process.env.PREVIEW_PANEL_PASSWORD = "only-a-test";
+  require("../scripts/build")("dist", process.env);
+  global.fetch = async () => { throw Error("Acceso externo inesperado"); };
+}
 (async () => {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
@@ -58,6 +67,24 @@ const { tables } = require("./mock");
         contentType: "application/json",
       });
     });
+    if (demo) {
+      await page.goto("https://local.test/#explorar");
+      await page.getByText(/Demostración · El panel/).waitFor();
+      await page.getByText("Las Fallas de San José", {exact:true}).first().waitFor();
+      const checks = await page.evaluate(async () => {
+        const responses = [];
+        for (const [url, method] of [["fiestas","GET"], ["panel?action=estado","GET"],
+          ["panel?action=solicitar","POST"], ["panel?action=login","POST"]]) {
+          const res = await fetch("/api/" + url, {method});
+          responses.push([res.status, (await res.json()).configured]);
+        }
+        return responses;
+      });
+      assert.deepEqual(checks, [[503,undefined],[200,false],[503,false],[503,false]]);
+      assert.deepEqual(errors, []);
+      console.log("OK · catálogo local y bloqueo de escrituras sin tablas de ensayo");
+      return;
+    }
     await page.goto("https://local.test/#publicar");
     const fill = async (values) => {
       for (const [name, value] of Object.entries(values))

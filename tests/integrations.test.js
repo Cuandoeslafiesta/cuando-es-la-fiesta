@@ -269,3 +269,19 @@ test("La ruta de diagnóstico exige sesión y separa las claves", async t => {
   assert.equal(check.mock.callCount(),1);
   assert.deepEqual(res.data,{ok:true});
 });
+test("El aviso de demostración se limita al entorno sin panel y oculta las claves", t => {
+  const build = require("../scripts/build");
+  const dir = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(),"fie-build-"));
+  t.after(() => fs.rmSync(dir, {recursive:true,force:true}));
+  const html = () => fs.readFileSync(dir+"/index.html","utf8");
+  const vars = {VERCEL_ENV:"preview",PREVIEW_PANEL_PASSWORD:"private-example"};
+  build(dir, vars);
+  assert.match(html(),/Demostración · El panel/);
+  Object.assign(vars,{PREVIEW_BASEROW_PANEL_TOKEN:"private-token",
+    PREVIEW_BASEROW_FIESTAS_TABLE_ID:"61",PREVIEW_BASEROW_SOLICITUDES_TABLE_ID:"62"});
+  build(dir,vars);
+  assert.match(html(),/Usa solo datos ficticios/);
+  assert.doesNotMatch(html(),/private-example|private-token/);
+  build(dir,{VERCEL_ENV:"production"});
+  assert.equal(html(),fs.readFileSync("index.html","utf8"));
+});

@@ -1,6 +1,15 @@
 # FIE.004 · Validación de integraciones
 
-**Estado** — Vista previa preparada. Antes de plantear producción faltan la conciliación territorial, las pruebas con tablas de ensayo y la autenticación SMTP. Esta guía actualiza los permisos de importación de FIE.003.
+**Estado — Demostración sin escrituras.** Se ha descartado duplicar o exportar Baserow. Las instrucciones sobre una copia de ensayo quedan como referencia opcional. No reutilizar claves de producción en Preview. No se recomienda publicar todavía.
+
+## Cierre de las verificaciones disponibles
+
+- La API pública existente respondió con 178 fiestas. Las 149 municipales carecen de algún dato territorial explícito. Tras aplicar las equivalencias de esta rama quedan cero fichas no nacionales sin comunidad identificable. Esto no acredita una auditoría directa con FIE004-lectura, que no está configurado en este entorno.
+- Con la contraseña de Preview como única variable de ensayo, Chromium local mostró el catálogo incluido y el aviso de demostración. La API devolvió 503 para el catálogo remoto, el envío y el inicio de sesión. El estado del panel indicó que está desactivado. La prueba de edición, publicación y retirada se hizo por separado con servicios simulados. El HTML de producción no cambia.
+- El acceso remoto sin sesión a Preview devolvió HTTP 302. El despliegue y el recorrido autenticado son verificaciones distintas. La sesión del móvil no está disponible aquí.
+- La conexión directa a smtp.gmail.com en el puerto 465 fue rechazada antes de autenticarse. No hay contraseña de aplicación en este entorno. Se verificó el transporte SMTP local con TLS sin entrega de mensajes.
+- Antes de producción quedan pendientes la auditoría directa de relaciones, la validación de escrituras y adjuntos en un entorno aislado, la revisión autenticada de Preview y la autenticación real del correo. No se han modificado filas ni enviado avisos reales.
+
 
 ## Resultado comprobado
 
@@ -10,11 +19,11 @@
 | INE | El fichero original de 2026 tiene el SHA-256 documentado en FIE.003. Su regeneración reproduce el JSON sin diferencias |
 | Web existente | Consulta pública de 178 fichas, 10 nacionales, 19 regionales y 149 municipales. Los estados públicos y los límites de mes y día pasaron el control |
 | Integración privada | Documentación de las cinco tablas consultada con sesión iniciada. No se ha usado un token real para escribir ni se han comprobado todas las relaciones fila a fila |
-| Pruebas | 22 comprobaciones en Node y una prueba SMTP local y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
+| Pruebas | 23 comprobaciones en Node y una prueba SMTP local y recorrido en Chromium móvil y escritorio con servicios simulados. Sin correos ni escrituras reales |
 | Vercel | [Vista previa protegida](https://cuando-es-la-fiesta-git-fie-004-validacion-cuando-es-la-fiesta.vercel.app/). Vercel informó de un despliegue correcto. La web y la API redirigen a su SSO. La sesión de este entorno no permitió recorrer el despliegue autenticado |
 | Gmail | Configurado el transporte TLS y probado con simulación. El entorno rechazó conexiones a 465 y 587. No se ha autenticado la cuenta ni probado la entrega |
 
-## Qué requiere intervención
+## Procedimientos opcionales para futuras pruebas
 
 ### 1. Comprobar el esquema sin modificar registros
 
