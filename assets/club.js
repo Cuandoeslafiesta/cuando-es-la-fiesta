@@ -12,8 +12,6 @@ const norm=s=>val(s).normalize("NFD").replace(/\p{M}/gu,"").trim().toLowerCase()
 const link=s=>/^https:\/\//i.test(s)?esc(s):""
 const guid=()=>crypto.randomUUID()
 const hash=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("")
-const read=(key,d)=>{try{return JSON.parse(localStorage.getItem(key))??d}catch{return d}}
-const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v))
 const day=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")
 function km([a,b],[x,y]){
  const r=Math.PI/180
@@ -36,13 +34,15 @@ function calendar(events){
  a.href=URL.createObjectURL(new Blob([[...rows,"END:VCALENDAR",""].join("\r\n")],{type:"text/calendar"}))
  a.download="mis-fiestas.ics";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-export async function mount(root,{entity,admin=false,items,base="/assets/",onLimit=()=>{}}={}){
+export async function mount(root,{store,member,entity,admin=false,items,base="/assets/",onLimit=()=>{}}={}){
+ const read=(k,d)=>{try{return store?store.get(k,d):JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+ const write=(k,v)=>store?store.set(k,v):localStorage.setItem(k,JSON.stringify(v))
  let cfg=starter(),record,offline=false
  const load=async()=>entity?entity.list("-created_date",1):fetch("/api/planes",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json()})
  try{[record]=await load();if(record)cfg=JSON.parse(record.catalogo)}catch{offline=true}
  let draft=structuredClone(cfg),trial="",position=null,geo,filter="",start=day(new Date()),end="",radius=50,mode="plans",taste=read("gusto","")
  let access=read("fiesta-pass","")
- const current=()=>cfg.plans.find(p=>p.id===(admin&&trial||cfg.passes.find(x=>x.key===access&&x.until>=day(new Date()))?.plan))||cfg.plans[0]
+ const current=()=>cfg.plans.find(p=>p.id===(admin&&trial||member?.plan||cfg.passes.find(x=>x.key===access&&x.until>=day(new Date()))?.plan))||cfg.plans[0]
  const has=id=>cfg.features.some(f=>f.id===id&&f.active&&f.plans.includes(current().id))
  const $=s=>root.querySelector(s)
  const btn=(act,label)=>'<button type="button" data-do="'+esc(act)+'">'+esc(label)+'</button>'
@@ -84,7 +84,7 @@ export async function mount(root,{entity,admin=false,items,base="/assets/",onLim
  (has("passport")?'<h3>Mi pasaporte · '+visits.length+(visits.length===1?" visita":" visitas")+'</h3><p>'+(visits.length>=50?"Explorador de oro":visits.length>=10?"Primeras 10 fiestas":"Próxima insignia · 10 fiestas")+btn("visited","Ver visitas")+'</p>':"")+
  (canSearch?'<label>Destino'+field("filter",filter,"Municipio o provincia")+'</label><label>Desde <input type="date" id="start" value="'+esc(start)+'"></label><label>Hasta <input type="date" id="end" value="'+esc(end)+'"></label>':"")+
  (has("recommend")?'<label>Me interesa '+field("taste",taste,"Ej. carnaval")+'</label>':"")+
- (gps?'<select id="radius" aria-label="Radio">'+[25,50,100,200].map(n=>'<option '+(radius===n?"selected":"")+' value="'+n+'">'+n+' km</option>').join("")+'</select>'+btn("gps","Cerca de mí")+(position?btn("clear","Quitar ubicación"):"")+'<p>Distancias aproximadas al centro municipal · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0)</p>':"")+
+ (gps?'<select id="radius" aria-label="Radio">'+[25,50,100,200].map(n=>'<option '+(radius===n?"selected":"")+' value="'+n+'">'+n+' km</option>').join("")+'</select>'+btn("gps","Cerca de mí")+(position?btn("clear","Quitar ubicación"):"")+'<p>Al pulsar Cerca de mí autorizas el cálculo local de distancias. No guardamos tu ubicación. Distancias aproximadas al centro municipal · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0)</p>':"")+
  btn("search","Ver agenda")+btn("favorites","Mis favoritas")+
  (has("changes")?btn("changes","Cambios en favoritas"):"")+
  '<p>Fechas orientativas cuando falta el año. Confirma la programación oficial antes de viajar.</p><div id="results"></div>'

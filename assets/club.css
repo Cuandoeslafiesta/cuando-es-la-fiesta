@@ -20,3 +20,13 @@
 #club-modal{position:fixed;inset:0;margin:auto;max-height:90dvh;width:min(96vw,740px);background:#fff9ef;border-radius:22px;padding:10px;overflow:auto}
 #club-modal::backdrop{background:#041e3da8}
 #club-modal>button{display:block;margin-left:auto;font-weight:bold;color:#041e3d;padding:8px 14px}
+
+dialog.cuenta-fiesta{position:fixed;inset:0;margin:auto;max-height:92dvh;width:min(95vw,540px);padding:0;border:0;border-radius:20px;overflow:auto;background:#fff9ef;color:#041e3d}
+.cuenta-fiesta::backdrop{background:#041e3db5}
+.cuenta-fiesta .club{padding:21px;text-transform:none}
+.cuenta-fiesta label,.cuenta-fiesta summary{display:block;font-weight:700;cursor:pointer;padding:9px 0}
+.cuenta-fiesta .club p{margin:12px 0;font-size:15px}
+.cuenta-fiesta .club [type=submit]{background:#f2b705;color:#041e3d;width:100%;margin:12px 0}
+.cuenta-fiesta .club [data-action=close]{float:right}
+.cuenta-fiesta [role=status]{font-weight:bold;color:#0a4d8f}
+.cuenta-fiesta .club a{background:transparent;color:#0a4d8f;text-decoration:underline;padding:0}

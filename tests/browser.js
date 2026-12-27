@@ -71,7 +71,7 @@ if (demo) {
       const nav = page.getByRole("navigation", {name:"Secciones"});
       await nav.waitFor();
       assert.deepEqual(await nav.getByRole("button").allTextContents(),
-        ["Explorar", "Por meses", "Publica tu fiesta", "★ Premium"]);
+        ["Explorar", "Por meses", "Publica tu fiesta", "★ Premium", "Mi cuenta"]);
     };
     if (demo) {
       await page.goto("https://local.test/#explorar");

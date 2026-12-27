@@ -10,9 +10,12 @@
     "inventory": "node scripts/territorios.js",
     "test:smtp": "node --test tests/smtp.test.js",
     "gmail": "node scripts/gmail.js",
-    "club": "node scripts/build.js && node tests/club.js"
+    "club": "node scripts/build.js && node tests/club.js",
+    "account": "node scripts/build.js && node tests/account.js"
   },
   "dependencies": {
+    "@base44/sdk": "^0.8.71",
+    "esbuild": "^0.28.2",
     "exceljs": "4.4.0",
     "nodemailer": "11.4.0"
   },

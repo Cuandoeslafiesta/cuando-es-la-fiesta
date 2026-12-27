@@ -9,6 +9,7 @@ function build(out, env) {
     if (/\.(js|css|jpg)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
       fs.copyFileSync(path.join("assets", name), path.join(dir, name));
   }
+  require("esbuild").buildSync({entryPoints:["src/customer.js"],bundle:true,minify:true,format:"esm",outfile:path.join(dir,"customer.js")});
   let html = fs.readFileSync("index.html", "utf8");
   if (preview) {
     const config = require("../api/_entorno")({ ...env, VERCEL_ENV: "preview" });

@@ -562,7 +562,7 @@ async function requestPayload(body, schema) {
       throw httpError(503,"No se pudo registrar el campo " + names[0] + ". Contacta con el administrador.");
   }
   write(["nombre de la fiesta","fiesta","nombre","titulo"],form.name);
-  write(["contacto","persona de contacto","nombre de contacto","tu nombre"],leer("contactName",120,2));
+  if(body.contactName?.trim()) write(["contacto","persona de contacto","nombre de contacto","tu nombre"],leer("contactName",120,0));
   write(["correo","correo electronico","email","e mail"],email);
   if (body.contactPhone) write(["telefono","telefono de contacto","movil"],leer("contactPhone",30));
   write(ALIASES.descripcion,form.description);

@@ -14,7 +14,7 @@ async function call(action,body,ip,page){
  assert.equal((await call("pagina-solicitudes",null,null,1)).status,401)
  assert.equal((await call("importar-solicitudes",{items:[]})).status,401)
  for(let i=0;i<1000;i++){
- const r=await call("solicitar",{fiestaName:"Fiesta "+i,contactName:"Prueba",contactEmail:"persona"+i+"@example.org",organizerName:"Entidad",plan:"basica",organizerType:"empresa",month:8,year:2027,day:15,dateLabel:"15 de agosto",tipo:"Feria",comunidad:"Andalucía",provincia:"Jaén",municipio:"Aldeaquemada",description:"Descripción de prueba de ".padEnd(5000,"x")},"192.0."+Math.floor(i/250)+"."+i%250)
+ const r=await call("solicitar",{fiestaName:"Fiesta "+i,contactName:i?"Prueba":"",contactEmail:"persona"+i+"@example.org",organizerName:"Entidad",plan:"basica",organizerType:"empresa",month:8,year:2027,day:15,dateLabel:"15 de agosto",tipo:"Feria",comunidad:"Andalucía",provincia:"Jaén",municipio:"Aldeaquemada",description:"Descripción de prueba de ".padEnd(5000,"x")},"192.0."+Math.floor(i/250)+"."+i%250)
  assert.equal(r.status,201)
  }
  assert.equal(tables[2].length,1000)
