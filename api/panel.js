@@ -1401,24 +1401,6 @@ async function revisarSolicitud(body) {
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
-async function adjuntarPortadaTemporal(body, req) {
-  const nombre = String(body?.nombre || "").trim();
-  if (!nombre || !body?.cartel) throw httpError(400, "Falta la fiesta o su portada.");
-  const rows = await getRows(FIESTAS_TABLE_ID);
-  const row = rows.find((item) => norm(normalizeFiesta(item).name) === norm(nombre));
-  if (!row) throw httpError(404, "No se encontró la fiesta en borrador.");
-  const fiesta = normalizeFiesta(row);
-  if (!fiesta.pendingApproval || fiesta.hasPublishedVersion)
-    throw httpError(409, "Solo se adjuntan portadas a borradores pendientes.");
-  const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
-  const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
-  return guardarFiesta({
-    form: { ...fiesta, organizer: fiesta.organizer || "", hidden: true, tip },
-    cartel: body.cartel,
-    modo: "borrador",
-  }, req, "borrador");
-}
-
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
@@ -1486,7 +1468,6 @@ module.exports = async function handler(req, res) {
       if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar"));
       if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
-      if (action === "adjuntar-portada-temporal") return send(res, 200, await adjuntarPortadaTemporal(body, req));
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
