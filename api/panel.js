@@ -1401,6 +1401,18 @@ async function revisarSolicitud(body) {
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
+async function listarSinPortadaTemporal() {
+  const rows = await getRows(FIESTAS_TABLE_ID);
+  const fiestas = rows.map(normalizeFiesta);
+  const sin = fiestas.filter((f) => !f.cartelUrl).map((f) => ({
+    id: f.id, name: f.name, municipio: f.municipio, provincia: f.provincia,
+    comunidad: f.comunidad, month: f.month, day: f.day, tipo: f.tipo,
+    ambito: f.ambito, description: f.description, highlight: f.highlight,
+    pendingApproval: f.pendingApproval, hasPublishedVersion: f.hasPublishedVersion,
+  }));
+  return { total: fiestas.length, conPortada: fiestas.length - sin.length, sinPortada: sin.length, fiestas: sin };
+}
+
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
@@ -1468,6 +1480,7 @@ module.exports = async function handler(req, res) {
       if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar"));
       if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
+      if (action === "listar-sin-portada-temporal") return send(res, 200, await listarSinPortadaTemporal());
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
