@@ -1059,7 +1059,7 @@ async function syncSolicitudApproval(meta, action) {
     return "La ficha se guardó, pero no se pudo actualizar la trazabilidad de la solicitud vinculada.";
   }
 }
-async function guardarFiesta(body, req, modeOverride) {
+async function guardarFiesta(body, req, modeOverride, options = {}) {
   const form = cleanForm(body?.form || body);
   const mode = modeOverride || body?.modo || (form.hidden ? "borrador" : "publicar");
   if (!["borrador", "aprobar", "retirar", "publicar"].includes(mode))
@@ -1203,7 +1203,7 @@ async function guardarFiesta(body, req, modeOverride) {
   const avisoTrazabilidad = await syncSolicitudApproval(meta,
     mode === "publicar" ? "publicada" : mode === "aprobar" ? "aprobada"
       : mode === "retirar" ? "aprobacion-retirada" : "borrador-guardado");
-  return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite(),
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: options.skipRefresh ? null : await refreshAfterWrite(),
     ...(avisoTrazabilidad ? { avisoTrazabilidad } : {}) };
 }
 
