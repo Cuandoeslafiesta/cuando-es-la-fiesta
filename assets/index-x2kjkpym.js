@@ -1887,7 +1887,7 @@ function Nb({ data: e }) {
                             new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}`)), 60000)),
                           ]);
                           ok176++;
-                        } catch (e176) { fallos176.push(ids176[i]); }
+                        } catch (e176) { fallos176.push(`${ids176[i]}: ${e176 instanceof Error ? e176.message : "error"}`); }
                         await new Promise((resolve) => setTimeout(resolve, 3000));
                       }
                       await pa(); f(`TANDA TERMINADA: ${ok176} ADJUNTADAS, FALLOS: ${fallos176.join(", ") || "ninguno"}. SIN PUBLICAR.`);
