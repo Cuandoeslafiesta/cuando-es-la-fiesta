@@ -1876,7 +1876,7 @@ function Nb({ data: e }) {
                   onClick: async (ev) => {
                     const btn = ev.currentTarget; btn.disabled = true;
                     try {
-                      const ids176 = [81, 95, 98, 101, 114, 130, 160, 168, 178]; const fallos176 = []; let ok176 = 0;
+                      const ids176 = [95, 98, 101, 114, 130, 160, 168, 178]; const fallos176 = []; let ok176 = 0;
                       for (let i = 0; i < ids176.length; i++) {
                         btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
                         const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
@@ -1888,7 +1888,7 @@ function Nb({ data: e }) {
                           ]);
                           ok176++;
                         } catch (e176) { fallos176.push(`${ids176[i]}: ${e176 instanceof Error ? e176.message : "error"}`); }
-                        await new Promise((resolve) => setTimeout(resolve, 3000));
+                        await new Promise((resolve) => setTimeout(resolve, 30000));
                       }
                       await pa(); f(`TANDA TERMINADA: ${ok176} ADJUNTADAS, FALLOS: ${fallos176.join(", ") || "ninguno"}. SIN PUBLICAR.`);
                     } catch (j) { c(j instanceof Error ? j.message : "No se pudo adjuntar la tanda."); }
