@@ -6,6 +6,7 @@
 // o Notas internas (Solicitudes). Nunca se expone esa línea al lector.
 const crypto = require("crypto");
 const { norm } = require("./_campos");
+const { normalizeCycle } = require("./_ciclo");
 
 const MARKER = "[FIE.005] ";
 const RESPONSABLE = "Heaclef Díaz";
@@ -41,6 +42,7 @@ function normalizeMeta(value) {
     publishedVersion: data.publishedVersion && typeof data.publishedVersion === "object"
       ? clone(data.publishedVersion) : null,
     solicitudId: Number.isSafeInteger(data.solicitudId) ? data.solicitudId : null,
+    cycle: normalizeCycle(data.cycle),
     history: cleanHistory(data.history),
   };
 }
