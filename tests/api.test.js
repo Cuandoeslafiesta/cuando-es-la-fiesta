@@ -49,6 +49,26 @@ const form = {
   municipio: "Toledo",
   description: "Concurso de barcas y desfile en el río.",
 };
+function formFromFiesta(fiesta, overrides = {}) {
+  return {
+    id: fiesta.id, name: fiesta.name, comunidad: fiesta.comunidad,
+    provincia: fiesta.provincia, municipio: fiesta.municipio, month: fiesta.month,
+    day: fiesta.day, year: fiesta.year, dateLabel: fiesta.dateLabel, tipo: fiesta.tipo,
+    ambito: fiesta.ambito, estadoFecha: fiesta.estadoFecha,
+    description: fiesta.description, highlight: fiesta.highlight, tip: fiesta.tip,
+    sourceUrl: fiesta.sourceUrl, organizer: fiesta.organizer || "",
+    featured: fiesta.featured, hidden: false, ...overrides,
+  };
+}
+async function approveAndPublish(body) {
+  const approved = await call("aprobar-ficha", body);
+  assert.equal(approved.fiesta.approvalStatus, "aprobada");
+  assert.equal(approved.fiesta.pendingApproval, false);
+  return call("guardar-fiesta", {
+    form: formFromFiesta(approved.fiesta, { hidden: false }),
+    modo: "publicar",
+  });
+}
 test("INE 2026", () => {
   const ine = require("../assets/ine.json");
   const provinces = Object.values(ine).flatMap(Object.values);
@@ -71,8 +91,11 @@ test("sesión, territorio, borrador, publicación, copia y eliminación", async 
   assert.equal(saved.fiesta.hidden, true);
   assert.equal((await call("public")).total, 0);
   const id = saved.fiesta.id;
+  await call("guardar-fiesta", {
+    form: { ...form, id, hidden: false }, modo: "publicar",
+  }, 403);
   for (const ambito of ["Regional", "Nacional", "Municipal"]) {
-    const edit = await call("guardar-fiesta", {
+    const edit = await approveAndPublish({
       form: { ...form, id, ambito, hidden: false },
     });
     assert.equal(edit.fiesta.ambito, ambito);
@@ -109,8 +132,11 @@ test("solicitud, bloqueo de pago, aprobación, conflicto y rechazo", async () =>
   await call("login", { password: "test-only" });
   await call("revisar-solicitud", { id, decision: "pagada" },409);
   assert.notEqual(tables[2][0].Pagada, true);
-  await call("revisar-solicitud", { id, decision: "aprobar" });
+  const reviewed = await call("revisar-solicitud", { id, decision: "aprobar" });
   assert.equal(mail[1].to, data.contactEmail);
+  assert.equal(reviewed.fiesta.pendingApproval, true);
+  assert.equal((await call("public")).total, 0);
+  await approveAndPublish({ form: formFromFiesta(reviewed.fiesta) });
   assert.equal((await call("public")).total, 1);
   await call("revisar-solicitud", { id, decision: "aprobar" }, 409);
   const next = await call("solicitar", data, 201);
@@ -345,11 +371,15 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
   await call("revisar-solicitud", { id, decision: "pagada" },409);
   assert.match(request["Notas internas"], /Anotación manual/);
   const saved = await call("revisar-solicitud", { id, decision: "aprobar" });
-  assert.equal(request.Estado.value, "Publicada");
+  assert.equal(request.Estado.value, "Aprobada");
   assert.equal(request["Fiesta creada"][0].id, saved.fiesta.id);
   assert.equal(saved.fiesta.municipio, "Toledo");
   assert.equal(saved.fiesta.featured, false);
+  assert.equal(saved.fiesta.pendingApproval, true);
+  assert.equal((await call("public")).fiestas.some((f) => f.id === saved.fiesta.id), false);
   await call("revisar-solicitud",{id,decision:"pagada"},409);
+  await approveAndPublish({ form: formFromFiesta(saved.fiesta) });
+  assert.equal(request.Estado.value, "Publicada");
   const published = (await call("public")).fiestas.find(
     (f) => f.id === saved.fiesta.id,
   );
@@ -359,13 +389,13 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
   assert.equal(published.provincia, "Toledo");
   assert.doesNotMatch(
     JSON.stringify(published),
-    /test@example|Anotación manual|FIE.004/,
+    /test@example|Anotación manual|FIE.004|FIE.005/,
   );
   const row = tables[1].at(-1);
   row["Solicitudes de publicación"] = [{ id }];
   await call("duplicar-fiesta", { id: row.id });
   assert.equal(tables[1].at(-1)["Solicitudes de publicación"], undefined);
-  const regional = await call("guardar-fiesta", {
+  const regional = await approveAndPublish({
     form: { ...form, ambito: "Regional", hidden: false },
   });
   assert.equal(regional.fiesta.comunidad, form.comunidad);
@@ -374,13 +404,13 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
 test("906884: adjuntos, copia, sustitución y retirada de programas", async (t) => {
   process.env.TEST_SCHEMA = "906884";
   t.after(() => delete process.env.TEST_SCHEMA);
-  const { fiesta } = await call("guardar-fiesta", {
+  const { fiesta } = await approveAndPublish({
     form: { ...form, name: "Fiesta local", hidden: false },
     programa: pdf, galeria: [png, png],
   });
   assert.equal(fiesta.galeriaUrls.length, 2);
   const edit = { ...form, id: fiesta.id, hidden: false };
-  const saved = await call("guardar-fiesta", { form: edit });
+  const saved = await approveAndPublish({ form: edit });
   assert.deepEqual(saved.fiesta.galeriaUrls, fiesta.galeriaUrls);
   const copy = await call("duplicar-fiesta", { id: fiesta.id });
   assert.equal(copy.fiesta.programaUrl, fiesta.programaUrl);
@@ -401,12 +431,81 @@ test("906884: adjuntos, copia, sustitución y retirada de programas", async (t) 
   const row = tables[1].find(r => r.id === fiesta.id);
   const original = row["Programa PDF"];
   row["Programa PDF"] = row["Galería"];
-  assert.equal((await download(fiesta.galeriaUrls[0])).code, 415);
+  assert.equal((await download(fiesta.galeriaUrls[0])).code, 404); // FIE.005 sirve la instantánea publicada, no la fila alterada
   row["Programa PDF"] = original;
-  const changed = await call("guardar-fiesta", {form: edit, programa: pdf, quitarGaleria: true});
+  const changed = await approveAndPublish({form: edit, programa: pdf, quitarGaleria: true});
   assert.deepEqual(changed.fiesta.galeriaUrls, []);
   assert.notEqual(changed.fiesta.programaUrl, fiesta.programaUrl);
   assert.equal((await download(fiesta.programaUrl)).code, 404);
-  await call("guardar-fiesta", {form: edit, quitarPrograma: true});
+  await approveAndPublish({form: edit, quitarPrograma: true});
   assert.equal((await download(changed.fiesta.programaUrl)).code, 404);
+});
+
+test("FIE.005: aprobación permanente, invalidación, retirada e instantánea publicada", async () => {
+  delete process.env.TEST_SCHEMA;
+  const draftForm = {
+    ...form, name: "Fiesta FIE005", hidden: true,
+    description: "Versión inicial aprobada y publicada.",
+  };
+  const draft = await call("guardar-fiesta", { form: draftForm, modo: "borrador" });
+  assert.equal(draft.fiesta.pendingApproval, true);
+  await call("guardar-fiesta", {
+    form: { ...draftForm, id: draft.fiesta.id, hidden: false }, modo: "publicar",
+  }, 403);
+
+  const approved = await call("aprobar-ficha", {
+    form: { ...draftForm, id: draft.fiesta.id, hidden: false },
+  });
+  assert.equal(approved.fiesta.approvalStatus, "aprobada");
+  assert.equal(approved.fiesta.approvedBy, "Heaclef Díaz");
+  assert.match(approved.fiesta.approvedAt, /^\d{4}-\d{2}-\d{2}T/);
+  const row = tables[1].find((item) => item.id === draft.fiesta.id);
+  assert.equal(row["Estado aprobación interna"], "Aprobada");
+  assert.equal(row["Responsable aprobación interna"], "Heaclef Díaz");
+  assert.match(row["Huella contenido aprobado"], /^[a-f0-9]{64}$/);
+  assert.match(row.Consejo, /\[FIE\.005\]/);
+
+  const published = await call("guardar-fiesta", {
+    form: formFromFiesta(approved.fiesta), modo: "publicar",
+  });
+  assert.equal(published.fiesta.hasPublishedVersion, true);
+  assert.ok(JSON.parse(row["Versión publicada FIE005"]));
+  let publicFiesta = (await call("public")).fiestas.find((f) => f.id === draft.fiesta.id);
+  assert.equal(publicFiesta.descripcion, draftForm.description);
+  assert.doesNotMatch(JSON.stringify(publicFiesta), /FIE\.005|Huella|Historial/);
+
+  const changedForm = formFromFiesta(published.fiesta, {
+    description: "Versión modificada todavía sin aprobar.",
+  });
+  const changed = await call("guardar-fiesta", { form: changedForm, modo: "borrador" });
+  assert.equal(changed.fiesta.pendingApproval, true);
+  assert.equal(changed.fiesta.hasPublishedVersion, true);
+  assert.ok(changed.fiesta.history.some((item) => item.action === "aprobacion-invalidada-por-modificacion"));
+  publicFiesta = (await call("public")).fiestas.find((f) => f.id === draft.fiesta.id);
+  assert.equal(publicFiesta.descripcion, draftForm.description);
+  await call("guardar-fiesta", { form: changedForm, modo: "publicar" }, 403);
+
+  const withdrawn = await call("retirar-aprobacion", { form: changedForm });
+  assert.equal(withdrawn.fiesta.approvalStatus, "retirada");
+  assert.ok(withdrawn.fiesta.history.some((item) => item.action === "aprobacion-retirada"));
+  publicFiesta = (await call("public")).fiestas.find((f) => f.id === draft.fiesta.id);
+  assert.equal(publicFiesta.descripcion, draftForm.description);
+
+  const data = await call("datos");
+  assert.ok(data.fiestas.filter((f) => f.pendingApproval).length >= 1);
+  const copy = await call("duplicar-fiesta", { id: draft.fiesta.id });
+  assert.equal(copy.fiesta.pendingApproval, true);
+  assert.equal(copy.fiesta.hasPublishedVersion, false);
+
+  const reapproved = await call("aprobar-ficha", { form: changedForm });
+  await call("guardar-fiesta", {
+    form: formFromFiesta(reapproved.fiesta), modo: "publicar",
+  });
+  publicFiesta = (await call("public")).fiestas.find((f) => f.id === draft.fiesta.id);
+  assert.equal(publicFiesta.descripcion, changedForm.description);
+
+  const schema = require("../scripts/esquema-fie005");
+  assert.equal(schema.plan().fiestas.length, 7);
+  assert.equal(schema.plan().solicitudes.length, 6);
+  await assert.rejects(schema.applyToTable("jwt-de-prueba", "1407199", []), /producción/);
 });

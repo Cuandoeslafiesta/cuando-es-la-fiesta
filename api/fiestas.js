@@ -74,6 +74,7 @@ function estaPublicada(estado) {
 }
 
 function limpiarFila(fila) {
+  fila=require("./_aprobacion").publicRow(fila);
   fila=require("./_compat").publicData(fila);
   const porClave = new Map(
     Object.entries(fila).map(([k, v]) => [claveNorm(k), v]),
@@ -213,9 +214,11 @@ module.exports = async function handler(req, res) {
     }
 
     const filas = await leerTodasLasFiestas(token);
+    const aprobacion = require("./_aprobacion");
     const fiestas = filas
+      .filter((fila) => aprobacion.isLive(fila, estaPublicada(limpiarFila(fila).estado)))
       .map(limpiarFila)
-      .filter((f) => f.nombre && estaPublicada(f.estado));
+      .filter((f) => f.nombre);
 
     if (req.query?.programa) {
       const url = String(req.query.programa);

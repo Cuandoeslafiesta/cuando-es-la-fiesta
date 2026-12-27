@@ -141,10 +141,24 @@ if (demo) {
       console.log("OK · 1000 filas Excel y una solicitud web, 41 páginas y búsqueda");
       return;
     }
-    await button(/Aprobar y publicar/);
+    await button(/Aprobar solicitud y crear ficha pendiente/);
     await page.waitForTimeout(400);
     assert.equal(tables[1].length, 1);
+    assert.equal(tables[1][0].Estado.value, "Borrador");
     await button(/🎉 Fiestas/);
+    await page.getByText(/Pendientes de aprobación \(1\)/).first().waitFor();
+    await button(/Pendientes de aprobación/);
+    await page.getByText("Pendiente de aprobación", {exact:true}).first().waitFor();
+    await button(/Editar y previsualizar Fiesta del río/);
+    await page.getByLabel(/Visible en la web/).check();
+    assert.equal(await page.getByRole("button", {name:"Guardar y publicar"}).isDisabled(), true);
+    await button("Aprobar ficha");
+    await page.getByText(/Ficha aprobada y registrada en Baserow/).waitFor();
+    assert.equal(await page.getByRole("button", {name:"Guardar y publicar"}).isDisabled(), false);
+    await button("Guardar y publicar");
+    await page.waitForTimeout(400);
+    assert.equal(tables[1][0].Estado.value, "Publicada");
+    await button(/Todas \(/);
     await button("Duplicar");
     await page.waitForTimeout(350);
     assert.equal(tables[1].length, 2);
@@ -169,6 +183,9 @@ if (demo) {
       name: "feria.pdf", mimeType: "application/pdf",
       buffer: Buffer.from("%PDF-1.4\n%%EOF"),
     });
+    assert.equal(await page.getByRole("button", {name:"Guardar y publicar"}).isDisabled(), true);
+    await button("Aprobar ficha");
+    await page.getByText(/Ficha aprobada y registrada en Baserow/).waitFor();
     await button("Guardar y publicar");
     await page.waitForTimeout(500);
     assert.ok(

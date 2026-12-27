@@ -3,7 +3,7 @@ const assert=require("node:assert/strict")
 const out=require("fs").mkdtempSync(require("path").join(require("os").tmpdir(),"fie-ensayo-"))
 require("../scripts/build")(out,process.env,true)
 ;(async()=>{
- const b=await chromium.launch({executablePath:"/usr/bin/chromium",args:["--no-sandbox"]})
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM||"/usr/bin/chromium",args:["--no-sandbox"]})
  try{
  const p=await b.newPage({viewport:{width:390,height:844},permissions:["geolocation"],geolocation:{latitude:40.417,longitude:-3.7}})
  p.setDefaultTimeout(2500)

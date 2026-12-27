@@ -15,6 +15,7 @@
 const env = require("./_entorno")(process.env);
 const {resolve} = require("./_lugares");
 const compat = require("./_compat");
+const aprobacion = require("./_aprobacion");
 const crypto = require("crypto");
 
 const BASEROW_API = "https://api.baserow.io";
@@ -365,6 +366,8 @@ function isPublished(rowMap) {
   return ["publicada","publicado","visible","activa","aprobada","si","true"].includes(norm(textValue(value)));
 }
 function normalizeFiesta(row) {
+  const meta = aprobacion.metaFromRow(row, "Consejo");
+  const legacyPublished = isPublished(rowByNorm(row));
   row=compat.publicData(row);
   const map = rowByNorm(row);
   const read = keys => textValue(getFieldValue(map, keys));
@@ -402,7 +405,16 @@ function normalizeFiesta(row) {
     imageKey: null,
     featured: boolValue(getFieldValue(map, ALIASES.destacada), false),
     organizer: textValue(getFieldValue(map, ALIASES.organizador)) || null,
-    hidden: !isPublished(map),
+    hidden: !(meta?.publishedVersion ? meta.live : legacyPublished),
+    approvalStatus: meta?.status || (legacyPublished ? "aprobada" : "pendiente"),
+    approvalLegacy: !meta && legacyPublished,
+    approvedAt: meta?.approvedAt || null,
+    approvedBy: meta?.approvedBy || (legacyPublished ? "Publicación anterior a FIE.005" : null),
+    pendingApproval: meta ? meta.status !== "aprobada" : !legacyPublished,
+    hasPublishedVersion: Boolean(meta?.publishedVersion && meta.live) || (!meta && legacyPublished),
+    publishedAt: meta?.publishedAt || null,
+    publishedBy: meta?.publishedBy || null,
+    history: meta?.history || [],
     ownerEdited: true,
     inCatalog: false,
     cartelUrl: (cartelFiles.find(isImageFile) || cartelFiles[0])?.url || null,
@@ -411,6 +423,7 @@ function normalizeFiesta(row) {
   };
 }
 function normalizeSolicitud(row) {
+  const approvalMeta = aprobacion.metaFromRow(row, "Notas internas");
   if ("Fecha propuesta" in row || "Municipio propuesto" in row) {
     const data=compat.requestData(row);
     row={...row};
@@ -456,6 +469,11 @@ function normalizeSolicitud(row) {
     paid: boolValue(getFieldValue(map, ["pagada", "pagado", "pago"]), false),
     cartelUrl: (cartel.find(isImageFile) || cartel[0])?.url || null,
     programaUrl: (programa.find(isPdfFile) || programa[0])?.url || null,
+    approvalStatus: approvalMeta?.status || "pendiente",
+    approvedAt: approvalMeta?.approvedAt || null,
+    approvedBy: approvalMeta?.approvedBy || null,
+    pendingApproval: approvalMeta ? approvalMeta.status !== "aprobada" : true,
+    history: approvalMeta?.history || [],
   };
 }
 
@@ -650,8 +668,10 @@ function cleanForm(input) {
     estadoFecha: ["confirmada", "prevista", "pendiente"].includes(input?.estadoFecha)
       ? input.estadoFecha : "prevista",
     description: String(input?.description || "").trim(),
-    highlight: String(input?.highlight || "").trim(),
-    tip: String(input?.tip || "").trim(),
+    highlight: String(input?.highlight || "").trim() ||
+      "Consulta el programa oficial para ver los actos principales.",
+    tip: String(input?.tip || "").trim() ||
+      "Confirma horarios en el programa oficial del organizador.",
     sourceUrl: String(input?.sourceUrl || "").trim(),
     organizer: String(input?.organizer || "").trim(),
     featured: Boolean(input?.featured),
@@ -787,14 +807,15 @@ async function buildFiestaPayload(form, options = {}) {
   if (!estadoField) {
     throw httpError(502, "En la tabla Fiestas de Baserow falta el campo de estado de publicación.");
   }
-  const desired = form.hidden
+  const publicadaEnBaserow = options.estadoPublicada ?? !form.hidden;
+  const desired = !publicadaEnBaserow
     ? ["Borrador", "Oculta", "No publicada", "Pendiente", "No"]
     : ["Publicada", "Publicado", "Visible", "Activa", "Aprobada", "Sí"];
   const estadoOk = estadoField.type === "boolean"
-    ? setPayloadField(payload, estadoField, !form.hidden)
+    ? setPayloadField(payload, estadoField, publicadaEnBaserow)
     : setPayloadField(payload, estadoField, desired[0], desired);
   if (!estadoOk) {
-    throw httpError(502, form.hidden
+    throw httpError(502, !publicadaEnBaserow
       ? "En Baserow falta una opción de borrador u oculta en el estado de publicación."
       : "En Baserow falta la opción «Publicada» en el estado de publicación.");
   }
@@ -819,6 +840,30 @@ async function buildFiestaPayload(form, options = {}) {
       setPayloadField(payload, field, newFiles);
     } else if (quitar) {
       setPayloadField(payload, field, []);
+    }
+  }
+  if (options.approvalMeta) {
+    const meta = aprobacion.normalizeMeta(options.approvalMeta);
+    const writeMeta = (aliases, value, choices = []) => {
+      const field = findField(fieldsMap, aliases);
+      if (field) setPayloadField(payload, field, value, choices);
+    };
+    const statusLabel = meta.status === "aprobada" ? "Aprobada"
+      : meta.status === "retirada" ? "Retirada" : "Pendiente";
+    writeMeta(aprobacion.FIELD_ALIASES.estado, statusLabel, [statusLabel]);
+    writeMeta(aprobacion.FIELD_ALIASES.fechaHora, meta.approvedAt);
+    writeMeta(aprobacion.FIELD_ALIASES.responsable, meta.approvedBy);
+    writeMeta(aprobacion.FIELD_ALIASES.huella, meta.approvedHash);
+    writeMeta(aprobacion.FIELD_ALIASES.versionPublicada,
+      meta.publishedVersion ? JSON.stringify(meta.publishedVersion) : null);
+    writeMeta(aprobacion.FIELD_ALIASES.historial, JSON.stringify(meta.history));
+    writeMeta(aprobacion.FIELD_ALIASES.revisionPendiente, meta.status !== "aprobada");
+    const consejoField = findField(fieldsMap, ALIASES.consejo);
+    if (consejoField) {
+      const current = Object.hasOwn(payload, consejoField.name)
+        ? payload[consejoField.name]
+        : options.existingRow?.[consejoField.name] || form.tip || "";
+      payload[consejoField.name] = aprobacion.packMeta(String(current || ""), meta);
     }
   }
   for (const key of ["nombre","mes","dia","fecha","tipo","descripcion"]) {
@@ -850,11 +895,183 @@ async function refreshAfterWrite() {
   try { return await loadDatos(); } catch { return null; }
 }
 
-async function guardarFiesta(body) {
+function uploadDescriptor(upload) {
+  if (!upload) return null;
+  const clean = String(upload.dataBase64 || "").replace(/^data:[^,]+,/, "").replace(/\s/g, "");
+  return {
+    name: String(upload.name || ""),
+    mimeType: String(upload.mimeType || ""),
+    sha256: crypto.createHash("sha256").update(clean).digest("hex"),
+  };
+}
+function existingFileNames(row, aliases) {
+  if (!row) return [];
+  const map = rowByNorm(row);
+  return filesValue(getFieldValue(map, aliases)).map((file) => file.name || file.url).sort();
+}
+function fiestaContent(form, body, existingRow) {
+  const media = (key, aliases, quitar) => body?.[key]
+    ? [uploadDescriptor(body[key])]
+    : quitar ? [] : existingFileNames(existingRow, aliases);
+  return {
+    form: {
+      name: form.name, comunidad: form.comunidad, provincia: form.provincia,
+      municipio: form.municipio, month: form.month, day: form.day, year: form.year,
+      dateLabel: form.dateLabel, tipo: form.tipo, ambito: form.ambito,
+      estadoFecha: form.estadoFecha, description: form.description,
+      highlight: form.highlight, tip: form.tip, sourceUrl: form.sourceUrl,
+      organizer: form.organizer, featured: form.featured,
+    },
+    cartel: media("cartel", ALIASES.cartel, body?.quitarCartel),
+    programa: media("programa", ALIASES.programa, body?.quitarPrograma),
+    galeria: Array.isArray(body?.galeria) && body.galeria.length
+      ? body.galeria.slice(0, 8).map(uploadDescriptor)
+      : body?.quitarGaleria ? [] : existingFileNames(existingRow, ALIASES.galeria),
+  };
+}
+function changedFieldNames(existingRow, form, body) {
+  if (!existingRow) return ["alta"];
+  const previous = normalizeFiesta(existingRow);
+  const labels = {
+    name: "nombre", comunidad: "comunidad", provincia: "provincia", municipio: "municipio",
+    month: "mes", day: "día", year: "año", dateLabel: "fecha visible", tipo: "tipo",
+    ambito: "ámbito", estadoFecha: "estado de la fecha", description: "descripción",
+    highlight: "qué no perderse", tip: "consejo", sourceUrl: "enlace oficial",
+    organizer: "organizador", featured: "destacada", hidden: "visibilidad",
+  };
+  const changed = Object.entries(labels)
+    .filter(([key]) => String(previous[key] ?? "") !== String(form[key] ?? ""))
+    .map(([, label]) => label);
+  if (body?.cartel || body?.quitarCartel) changed.push("cartel");
+  if (body?.programa || body?.quitarPrograma) changed.push("programa PDF");
+  if (body?.galeria?.length || body?.quitarGaleria) changed.push("galería");
+  return changed;
+}
+async function writeApprovalMeta(row, meta) {
+  const fields = await getFields(FIESTAS_TABLE_ID);
+  const fieldsMap = fieldByNorm(fields);
+  const payload = {};
+  const write = (aliases, value, choices = []) => {
+    const field = findField(fieldsMap, aliases);
+    if (field) setPayloadField(payload, field, value, choices);
+  };
+  const statusLabel = meta.status === "aprobada" ? "Aprobada"
+    : meta.status === "retirada" ? "Retirada" : "Pendiente";
+  write(aprobacion.FIELD_ALIASES.estado, statusLabel, [statusLabel]);
+  write(aprobacion.FIELD_ALIASES.fechaHora, meta.approvedAt);
+  write(aprobacion.FIELD_ALIASES.responsable, meta.approvedBy);
+  write(aprobacion.FIELD_ALIASES.huella, meta.approvedHash);
+  write(aprobacion.FIELD_ALIASES.versionPublicada,
+    meta.publishedVersion ? JSON.stringify(meta.publishedVersion) : null);
+  write(aprobacion.FIELD_ALIASES.historial, JSON.stringify(meta.history));
+  write(aprobacion.FIELD_ALIASES.revisionPendiente, meta.status !== "aprobada");
+  const consejoField = findField(fieldsMap, ALIASES.consejo);
+  if (consejoField) payload[consejoField.name] = aprobacion.packMeta(String(row[consejoField.name] || ""), meta);
+  return updateRow(FIESTAS_TABLE_ID, row.id, payload);
+}
+async function syncSolicitudApproval(meta, action) {
+  if (!meta?.solicitudId) return null;
+  try {
+    const [fields, rows] = await Promise.all([
+      getFields(SOLICITUDES_TABLE_ID), getRows(SOLICITUDES_TABLE_ID),
+    ]);
+    const row = rows.find((item) => numberValue(item.id) === meta.solicitudId);
+    if (!row) return "No se encontró la solicitud vinculada para actualizar su trazabilidad.";
+    const fieldsMap = fieldByNorm(fields);
+    const previous = aprobacion.metaFromRow(row, "Notas internas") || aprobacion.normalizeMeta({});
+    let next = { ...previous, status: meta.status, approvedAt: meta.approvedAt,
+      approvedBy: meta.approvedBy, approvedHash: meta.approvedHash, live: meta.live };
+    next = aprobacion.addHistory(next, action, "Ficha interna actualizada");
+    const payload = {};
+    const write = (aliases, value, choices = []) => {
+      const field = findField(fieldsMap, aliases);
+      if (field) setPayloadField(payload, field, value, choices);
+    };
+    const statusLabel = next.status === "aprobada" ? "Aprobada"
+      : next.status === "retirada" ? "Retirada" : "Pendiente";
+    write(aprobacion.FIELD_ALIASES.estado, statusLabel, [statusLabel]);
+    write(aprobacion.FIELD_ALIASES.fechaHora, next.approvedAt);
+    write(aprobacion.FIELD_ALIASES.responsable, next.approvedBy);
+    write(aprobacion.FIELD_ALIASES.huella, next.approvedHash);
+    write(aprobacion.FIELD_ALIASES.historial, JSON.stringify(next.history));
+    write(aprobacion.FIELD_ALIASES.revisionPendiente, next.status !== "aprobada");
+    if (action === "publicada") {
+      const estadoField = findField(fieldsMap, ["estado", "estado de la solicitud", "revision"]);
+      if (estadoField) setPayloadField(payload, estadoField, "Publicada", ["Publicada", "Aprobada"]);
+    }
+    const notasField = findField(fieldsMap, ["notas internas"]);
+    if (notasField) payload[notasField.name] = aprobacion.packMeta(String(row[notasField.name] || ""), next);
+    if (Object.keys(payload).length) await updateRow(SOLICITUDES_TABLE_ID, row.id, payload);
+    return null;
+  } catch {
+    return "La ficha se guardó, pero no se pudo actualizar la trazabilidad de la solicitud vinculada.";
+  }
+}
+async function guardarFiesta(body, req, modeOverride) {
   const form = cleanForm(body?.form || body);
+  const mode = modeOverride || body?.modo || (form.hidden ? "borrador" : "publicar");
+  if (!["borrador", "aprobar", "retirar", "publicar"].includes(mode))
+    throw httpError(400, "Acción de ficha no válida.");
+  if (mode === "publicar" && form.hidden)
+    throw httpError(400, "Marca la ficha como visible antes de publicar.");
   const rows = form.id ? await getRows(FIESTAS_TABLE_ID) : [];
   const existingRow = form.id ? rows.find((row) => numberValue(row.id) === form.id) : null;
   if (form.id && !existingRow) throw httpError(404, "Esa fiesta ya no está en Baserow.");
+  const hash = aprobacion.contentHash(fiestaContent(form, body, existingRow));
+  const legacyPublished = existingRow ? isPublished(rowByNorm(existingRow)) : false;
+  let meta = existingRow ? aprobacion.metaFromRow(existingRow, "Consejo") : null;
+  const now = new Date().toISOString();
+  if (!meta) {
+    meta = aprobacion.normalizeMeta({
+      status: "pendiente",
+      live: legacyPublished,
+      publishedVersion: legacyPublished ? aprobacion.snapshotFromRow(existingRow) : null,
+      history: legacyPublished ? [{
+        at: now, by: "Sistema FIE.005", action: "version-publicada-heredada",
+        details: "Se conserva la versión que ya estaba publicada",
+      }] : [],
+    });
+  }
+  const changed = changedFieldNames(existingRow, form, body);
+  const wasLive = Boolean(meta.publishedVersion && meta.live);
+
+  if (mode === "publicar") {
+    const legacyUnchanged = !aprobacion.metaFromRow(existingRow, "Consejo") && legacyPublished &&
+      changed.length === 0;
+    if (legacyUnchanged) {
+      meta = { ...meta, status: "aprobada", approvedAt: null,
+        approvedBy: "Publicación anterior a FIE.005", approvedHash: hash };
+    }
+    if (meta.status !== "aprobada" || meta.approvedHash !== hash)
+      throw httpError(403, "Revisa y aprueba la ficha antes de publicar. Si cambiaste información, vuelve a aprobarla.");
+  }
+  if (mode === "aprobar") {
+    meta = { ...meta, status: "aprobada", approvedAt: now,
+      approvedBy: aprobacion.RESPONSABLE, approvedHash: hash, revisionHash: hash };
+    meta = aprobacion.addHistory(meta, "aprobada", changed.length ? "Campos: " + changed.join(", ") : "Sin cambios", now);
+  } else if (mode === "retirar") {
+    meta = { ...meta, status: "retirada", revisionHash: hash };
+    meta = aprobacion.addHistory(meta, "aprobacion-retirada", changed.length ? "Campos: " + changed.join(", ") : "", now);
+  } else if (mode === "borrador") {
+    if (meta.status === "aprobada" && meta.approvedHash !== hash) {
+      meta = { ...meta, status: "pendiente", revisionHash: hash };
+      meta = aprobacion.addHistory(meta, "aprobacion-invalidada-por-modificacion",
+        changed.length ? "Campos: " + changed.join(", ") : "", now);
+    } else {
+      meta = { ...meta, revisionHash: hash };
+    }
+    meta = aprobacion.addHistory(meta, existingRow ? "borrador-guardado" : "borrador-creado",
+      changed.length ? "Campos: " + changed.join(", ") : "Sin cambios", now);
+  } else if (mode === "publicar") {
+    meta = { ...meta, revisionHash: hash };
+  }
+
+  if (mode === "borrador" && form.hidden && wasLive) {
+    meta = { ...meta, live: false };
+    meta = aprobacion.addHistory(meta, "retirada-de-publicacion", "La última versión deja de mostrarse", now);
+  }
+  const estadoPublicada = mode === "publicar" ? true
+    : form.hidden ? false : wasLive;
 
   const cartelFiles = body?.cartel ? [await uploadToBaserow(body.cartel, "imagen")] : undefined;
   const programaFiles = body?.programa ? [await uploadToBaserow(body.programa, "pdf")] : undefined;
@@ -871,13 +1088,54 @@ async function guardarFiesta(body) {
     quitarCartel: Boolean(body?.quitarCartel),
     quitarPrograma: Boolean(body?.quitarPrograma),
     quitarGaleria: Boolean(body?.quitarGaleria),
+    approvalMeta: meta,
+    estadoPublicada,
   });
-  const saved = existingRow
+  let saved = existingRow
     ? await updateRow(FIESTAS_TABLE_ID, form.id, payload)
     : await createRow(FIESTAS_TABLE_ID, payload);
-  return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite() };
+
+  if (mode === "aprobar") {
+    const savedFiesta = normalizeFiesta(saved);
+    const savedHash = aprobacion.contentHash(fiestaContent(cleanForm({
+      ...savedFiesta, organizer: savedFiesta.organizer || "", hidden: form.hidden,
+    }), {}, saved));
+    if (savedHash !== meta.approvedHash) {
+      meta = { ...meta, approvedHash: savedHash, revisionHash: savedHash };
+      saved = await writeApprovalMeta(saved, meta);
+    }
+  }
+  if (mode === "publicar") {
+    meta = { ...meta, live: true, publishedAt: now, publishedBy: aprobacion.RESPONSABLE,
+      publishedVersion: aprobacion.snapshotFromRow(saved) };
+    meta = aprobacion.addHistory(meta, "publicada", changed.length ? "Campos: " + changed.join(", ") : "Sin cambios", now);
+    saved = await writeApprovalMeta(saved, meta);
+  }
+  const avisoTrazabilidad = await syncSolicitudApproval(meta,
+    mode === "publicar" ? "publicada" : mode === "aprobar" ? "aprobada"
+      : mode === "retirar" ? "aprobacion-retirada" : "borrador-guardado");
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite(),
+    ...(avisoTrazabilidad ? { avisoTrazabilidad } : {}) };
 }
 
+function solicitudMetaPayload(row, fieldsMap, meta) {
+  const payload = {};
+  const write = (aliases, value, choices = []) => {
+    const field = findField(fieldsMap, aliases);
+    if (field) setPayloadField(payload, field, value, choices);
+  };
+  const statusLabel = meta.status === "aprobada" ? "Aprobada"
+    : meta.status === "retirada" ? "Retirada" : "Pendiente";
+  write(aprobacion.FIELD_ALIASES.estado, statusLabel, [statusLabel]);
+  write(aprobacion.FIELD_ALIASES.fechaHora, meta.approvedAt);
+  write(aprobacion.FIELD_ALIASES.responsable, meta.approvedBy);
+  write(aprobacion.FIELD_ALIASES.huella, meta.approvedHash);
+  write(aprobacion.FIELD_ALIASES.historial, JSON.stringify(meta.history));
+  write(aprobacion.FIELD_ALIASES.revisionPendiente, meta.status !== "aprobada");
+  const notasField = findField(fieldsMap, ["notas internas"]);
+  if (notasField) payload[notasField.name] = aprobacion.packMeta(String(row[notasField.name] || ""), meta);
+  return payload;
+}
 async function revisarSolicitud(body) {
   const id = numberValue(body?.id);
   const decision = String(body?.decision || "");
@@ -921,6 +1179,9 @@ async function revisarSolicitud(body) {
     const payload = {};
     const ok = setPayloadField(payload, estadoField, "Rechazada", ["Rechazada", "Rechazado", "No aprobada"]);
     if (!ok) throw httpError(502, "En Baserow falta la opción «Rechazada» en las solicitudes.");
+    let meta = aprobacion.metaFromRow(row, "Notas internas") || aprobacion.normalizeMeta({});
+    meta = aprobacion.addHistory({ ...meta, status: "retirada" }, "solicitud-rechazada");
+    Object.assign(payload, solicitudMetaPayload(row, fieldsMap, meta));
     await updateRow(SOLICITUDES_TABLE_ID, id, payload);
     return { ok: true, aviso: await notificar(solicitud,"rechazada"), datos: await refreshAfterWrite() };
   }
@@ -944,7 +1205,7 @@ async function revisarSolicitud(body) {
     sourceUrl: solicitud.website,
     organizer: solicitud.organizerName,
     featured: require("./_etapa").transferencias && norm(solicitud.plan) !== "basica",
-    hidden: false,
+    hidden: true,
     year: solicitud.year,
   });
   const existingRow = fiestasRows.find((fiestaRow) => {
@@ -960,20 +1221,31 @@ async function revisarSolicitud(body) {
     .filter((file) => file.name).map((file) => ({ name: file.name }));
   const programaFiles = filesValue(getFieldValue(solicitudMap, ALIASES.programa))
     .filter((file) => file.name).map((file) => ({ name: file.name }));
+  const now = new Date().toISOString();
+  let fiestaMeta = aprobacion.normalizeMeta({ status: "pendiente", solicitudId: id });
+  fiestaMeta = aprobacion.addHistory(fiestaMeta,
+    "solicitud-aprobada-pendiente-aprobacion-interna",
+    "Solicitud externa " + id + " aprobada; falta aprobar la ficha antes de publicar", now);
   const payload = await buildFiestaPayload(form, {
     existingRow,
     cartelFiles: cartelFiles.length ? cartelFiles : undefined,
     programaFiles: programaFiles.length ? programaFiles : undefined,
+    approvalMeta: fiestaMeta,
+    estadoPublicada: false,
   });
   const saved = await createRow(FIESTAS_TABLE_ID, payload);
   try {
     if(fieldsMap.get("fiesta creada")?.type==="link_row"){
       estadoPayload["Fiesta creada"]=[saved.id];
-      setPayloadField(estadoPayload,estadoField,"Publicada",["Publicada","Aprobada"]);
     }
+    let solicitudMeta = aprobacion.metaFromRow(row, "Notas internas") || aprobacion.normalizeMeta({});
+    solicitudMeta = aprobacion.addHistory({ ...solicitudMeta, status: "pendiente" },
+      "solicitud-aprobada-pendiente-aprobacion-interna",
+      "Ficha creada como borrador pendiente de aprobación interna", now);
+    Object.assign(estadoPayload, solicitudMetaPayload(row, fieldsMap, solicitudMeta));
     await updateRow(SOLICITUDES_TABLE_ID, id, estadoPayload);
   } catch {
-    throw httpError(502,"Fiesta publicada. No se pudo marcar la solicitud como aprobada. Revisa Baserow antes de repetir.");
+    throw httpError(502,"Ficha creada como borrador pendiente. No se pudo marcar la solicitud como aprobada. Revisa Baserow antes de repetir.");
   }
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
@@ -1042,7 +1314,9 @@ module.exports = async function handler(req, res) {
         if (!aviso) throw httpError(502,"Comprueba la configuración de Gmail y la dirección de contacto.");
         return send(res,200,{ok:true});
       }
-      if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar"));
+      if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
+      if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
@@ -1051,8 +1325,9 @@ module.exports = async function handler(req, res) {
         const fields = await getFields(FIESTAS_TABLE_ID);
         const map = fieldByNorm(fields);
         const payload = {};
+        const approvalFieldNames = new Set(Object.values(aprobacion.FIELD_ALIASES).flat().map(norm));
         for (const field of fields) {
-          if (READ_ONLY_TYPES.has(field.type) || row[field.name] == null || norm(field.name)==="solicitudes de publicacion") continue;
+          if (READ_ONLY_TYPES.has(field.type) || row[field.name] == null || norm(field.name)==="solicitudes de publicacion" || approvalFieldNames.has(norm(field.name))) continue;
           const value = row[field.name];
           if (field.type === "link_row") payload[field.name] = value.map(item => item.id);
           else if (field.type === "file") payload[field.name] = value.map(item => ({name:item.name}));
@@ -1067,6 +1342,12 @@ module.exports = async function handler(req, res) {
         payload[name.name] = textValue(row[name.name]) + " (copia)";
         if (!setPayloadField(payload,state,state.type === "boolean" ? false : "Borrador",["Borrador","Oculta","No publicada","Pendiente","No"])) throw httpError(409,"No existe estado de borrador.");
         if (slug) payload[slug.name] = slugify(payload[name.name]) + "-" + crypto.randomBytes(5).toString("hex");
+        let duplicateMeta = aprobacion.normalizeMeta({ status: "pendiente" });
+        duplicateMeta = aprobacion.addHistory(duplicateMeta, "duplicada-como-borrador",
+          "Copia de la ficha " + id + "; requiere aprobación interna antes de publicar");
+        const consejoField = findField(map, ALIASES.consejo);
+        if (consejoField) payload[consejoField.name] = aprobacion.packMeta(
+          String(payload[consejoField.name] || row[consejoField.name] || ""), duplicateMeta);
         const saved = await createRow(FIESTAS_TABLE_ID,payload);
         return send(res,200,{ok:true,fiesta:normalizeFiesta(saved),datos:await refreshAfterWrite()});
       }

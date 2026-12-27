@@ -16,7 +16,7 @@ Object.assign(process.env, {
 });
 const tables = { 1: [], 2: [] };
 const names =
-  "Nombre|Comunidad|Provincia|Municipio|Ámbito|Mes|Día|Fecha|Estado fecha|Tipo|Descripción|Consejo|Enlace|Destacada|Organizador|Estado|Slug|Cartel|Programa|Galería|Qué no perderse|Correo|Contacto|Plan|Tipo de organizador|Año|Teléfono|Pagada".split(
+  "Nombre|Comunidad|Provincia|Municipio|Ámbito|Mes|Día|Fecha|Estado fecha|Tipo|Descripción|Consejo|Enlace|Destacada|Organizador|Estado|Slug|Cartel|Programa|Galería|Qué no perderse|Correo|Contacto|Plan|Tipo de organizador|Año|Teléfono|Pagada|Estado aprobación interna|Fecha y hora aprobación interna|Responsable aprobación interna|Huella contenido aprobado|Versión publicada FIE005|Historial cambios FIE005|Revisión pendiente FIE005|Notas internas".split(
     "|",
   );
 let sequence = 0;
@@ -73,7 +73,7 @@ global.fetch = async (url, options = {}) => {
         name,
         type: ["Mes", "Día", "Año"].includes(name)
           ? "number"
-          : ["Pagada", "Destacada"].includes(name)
+          : ["Pagada", "Destacada", "Revisión pendiente FIE005"].includes(name)
             ? "boolean"
             : ["Cartel", "Programa", "Galería"].includes(name)
               ? "file"
