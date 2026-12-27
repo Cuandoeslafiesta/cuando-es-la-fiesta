@@ -1859,43 +1859,6 @@ function Nb({ data: e }) {
                   },
                   children: "↻ Actualizar",
                 }),
-                o("button", {
-                  type: "button",
-                  className: "rounded-full bg-[#7c2d12] px-4 py-3 font-bold text-white",
-                  onClick: async () => {
-                    try {
-                      const r = await $i("listar-sin-portada-temporal", { method: "POST", body: JSON.stringify({}) });
-                      f(`SIN PORTADA: ${r.sinPortada} DE ${r.total}. ` + r.fiestas.map((x) => `${x.id} · ${x.name} · ${x.municipio} · ${x.hasPublishedVersion ? "PUBLICADA" : "BORRADOR"}`).join(" | "));
-                    } catch (j) { c(j instanceof Error ? j.message : "No se pudo listar."); }
-                  },
-                  children: "🔎 Listar sin portada",
-                }),
-                o("button", {
-                  type: "button",
-                  className: "rounded-full bg-[#065f46] px-4 py-3 font-bold text-white",
-                  onClick: async (ev) => {
-                    const btn = ev.currentTarget; btn.disabled = true;
-                    try {
-                      const ids176 = [95, 98, 101, 114, 130, 160, 168, 178]; const fallos176 = []; let ok176 = 0;
-                      for (let i = 0; i < ids176.length; i++) {
-                        btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
-                        const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
-                        const dataBase64 = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
-                        try {
-                          await Promise.race([
-                            $i("adjuntar-portada-id-temporal", { method: "POST", body: JSON.stringify({ id: ids176[i], cartel: { name: `portada-${ids176[i]}.jpg`, mimeType: "image/jpeg", dataBase64 } }) }),
-                            new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}` )), 180000)),
-                          ]);
-                          ok176++;
-                        } catch (e176) { fallos176.push(`${ids176[i]}: ${e176 instanceof Error ? e176.message : "error"}`); }
-                        await new Promise((resolve) => setTimeout(resolve, 30000));
-                      }
-                      await pa(); f(`TANDA TERMINADA: ${ok176} ADJUNTADAS, FALLOS: ${fallos176.join(", ") || "ninguno"}. SIN PUBLICAR.`);
-                    } catch (j) { c(j instanceof Error ? j.message : "No se pudo adjuntar la tanda."); }
-                    finally { btn.disabled = false; btn.textContent = "🖼 Adjuntar tanda portadas"; }
-                  },
-                  children: "🖼 Adjuntar tanda portadas",
-                }),
               ],
             }),
             d(jv, {
