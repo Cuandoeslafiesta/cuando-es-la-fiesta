@@ -1,0 +1,22 @@
+.club{font:16px/1.45 'Public Sans',system-ui;color:#041e3d;background:#fff9ef;padding:14px;border-radius:20px;overflow-wrap:anywhere;color-scheme:light}
+.club .top{background:linear-gradient(120deg,#041e3d,#0a4d8f);color:white;padding:22px;border-radius:20px;margin-bottom:12px}
+.club .top small{color:#ffce32;font-weight:800;letter-spacing:1px}
+.club h2,.club h3{font:800 26px 'Bricolage Grotesque',system-ui;margin:10px 0}
+.club h3{font-size:21px}
+.club button,.club a{display:inline-block;background:#0a4d8f;color:white;font:700 14px system-ui;padding:11px 13px;margin:4px 3px;border-radius:22px;cursor:pointer}
+.club button[data-do=save],.club button[data-do=tools]{background:#f2b705;color:#041e3d}
+.club .scroll{overflow:auto}
+.club table{border-collapse:collapse;width:100%;margin:16px 0;background:white;font-size:14px}
+.club th,.club td{padding:10px 6px;border-bottom:1px solid #e6e7ea;text-align:center;min-width:76px}
+.club th{color:white;background:#041e3d}
+.club td:first-child{text-align:left}
+.club td:not(:first-child){color:#146749;font-weight:bold}
+.club input:not([type=checkbox]),.club select{display:block;background:white;padding:10px;border:1px solid #adc1d4;width:100%;border-radius:12px;margin:6px 0}
+.club label{display:inline-flex;align-items:center;gap:6px;padding:8px;flex-wrap:wrap}
+.club input[type=checkbox]{height:21px;width:21px;accent-color:#0a4d8f}
+.club section,.club fieldset,.club .line{min-width:0;background:white;padding:13px;border-radius:16px;margin:14px 0}
+.club legend{font-weight:bold;background:#041e3d;color:white;padding:4px 12px;border-radius:12px}
+.club .save{position:static;background:#fff9ef;padding:6px}
+#club-modal{position:fixed;inset:0;margin:auto;max-height:90dvh;width:min(96vw,740px);background:#fff9ef;border-radius:22px;padding:10px;overflow:auto}
+#club-modal::backdrop{background:#041e3da8}
+#club-modal>button{display:block;margin-left:auto;font-weight:bold;color:#041e3d;padding:8px 14px}

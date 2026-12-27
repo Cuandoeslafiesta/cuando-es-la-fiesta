@@ -9,7 +9,8 @@
     "schema": "node scripts/esquema.js",
     "inventory": "node scripts/territorios.js",
     "test:smtp": "node --test tests/smtp.test.js",
-    "gmail": "node scripts/gmail.js"
+    "gmail": "node scripts/gmail.js",
+    "club": "node scripts/build.js && node tests/club.js"
   },
   "dependencies": {
     "exceljs": "4.4.0",

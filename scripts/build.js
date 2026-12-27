@@ -6,7 +6,7 @@ function build(out, env) {
   fs.mkdirSync(dir, { recursive: true });
   fs.copyFileSync("node_modules/exceljs/dist/exceljs.min.js",path.join(dir,"exceljs.min.js"));
   for (const name of fs.readdirSync("assets")) {
-    if (/\.(js|css|jpg)$/.test(name) || name === "ine.json" || name === "plantilla-fiestas.xlsx")
+    if (/\.(js|css|jpg)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
       fs.copyFileSync(path.join("assets", name), path.join(dir, name));
   }
   let html = fs.readFileSync("index.html", "utf8");
