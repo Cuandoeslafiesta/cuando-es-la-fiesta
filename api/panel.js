@@ -1413,6 +1413,23 @@ async function listarSinPortadaTemporal() {
   return { total: fiestas.length, conPortada: fiestas.length - sin.length, sinPortada: sin.length, fiestas: sin };
 }
 
+async function adjuntarPortadaIdTemporal(body, req) {
+  const id = Number(body?.id);
+  if (!Number.isSafeInteger(id) || !body?.cartel) throw httpError(400, "Falta la fiesta o su portada.");
+  const rows = await getRows(FIESTAS_TABLE_ID);
+  const row = rows.find((item) => numberValue(item.id) === id);
+  if (!row) throw httpError(404, "No se encontró la fiesta.");
+  const fiesta = normalizeFiesta(row);
+  if (fiesta.cartelUrl) return { ok: true, saltada: true, fiesta };
+  const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
+  const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
+  return guardarFiesta({
+    form: { ...fiesta, organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
+    cartel: body.cartel,
+    modo: "borrador",
+  }, req, "borrador");
+}
+
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
@@ -1481,6 +1498,7 @@ module.exports = async function handler(req, res) {
       if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
       if (action === "listar-sin-portada-temporal") return send(res, 200, await listarSinPortadaTemporal());
+      if (action === "adjuntar-portada-id-temporal") return send(res, 200, await adjuntarPortadaIdTemporal(body, req));
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
