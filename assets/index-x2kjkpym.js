@@ -1876,7 +1876,7 @@ function Nb({ data: e }) {
                   onClick: async (ev) => {
                     const btn = ev.currentTarget; btn.disabled = true;
                     try {
-                      const ids176 = [52, 81, 95, 98, 101, 114, 130, 160, 168, 178]; const fallos176 = []; let ok176 = 0;
+                      const ids176 = [81, 95, 98, 101, 114, 130, 160, 168, 178]; const fallos176 = []; let ok176 = 0;
                       for (let i = 0; i < ids176.length; i++) {
                         btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
                         const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
@@ -1884,7 +1884,7 @@ function Nb({ data: e }) {
                         try {
                           await Promise.race([
                             $i("adjuntar-portada-id-temporal", { method: "POST", body: JSON.stringify({ id: ids176[i], cartel: { name: `portada-${ids176[i]}.jpg`, mimeType: "image/jpeg", dataBase64 } }) }),
-                            new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}`)), 60000)),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}` )), 180000)),
                           ]);
                           ok176++;
                         } catch (e176) { fallos176.push(`${ids176[i]}: ${e176 instanceof Error ? e176.message : "error"}`); }
