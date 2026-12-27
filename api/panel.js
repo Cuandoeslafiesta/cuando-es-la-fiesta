@@ -1424,10 +1424,10 @@ async function adjuntarPortadaIdTemporal(body, req) {
   const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
   const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
   return guardarFiesta({
-    form: { ...fiesta, organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
+    form: { ...fiesta, fechaFin: fiesta.fechaFin || fiesta.fechaInicio, organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
     cartel: body.cartel,
     modo: "borrador",
-  }, req, "borrador");
+  }, req, "borrador", { skipRefresh: true });
 }
 
 module.exports = async function handler(req, res) {
