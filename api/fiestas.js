@@ -101,10 +101,10 @@ function limpiarFila(fila) {
 
 async function leerTodasLasFiestas(token) {
   const filas = [];
-  let url =
-    `${BASEROW_API}/api/database/rows/table/${encodeURIComponent(TABLE_ID)}/` +
-    `?user_field_names=true&size=200&page=1`;
-  for (let pagina = 0; pagina < 100 && url; pagina++) {
+  for (let pagina = 1; pagina <= 100; pagina++) {
+    const url =
+      `${BASEROW_API}/api/database/rows/table/${encodeURIComponent(TABLE_ID)}/` +
+      `?user_field_names=true&size=200&page=${pagina}`;
     const res = await fetch(url, {
       headers: {
         Authorization: `Token ${token}`,
@@ -119,14 +119,10 @@ async function leerTodasLasFiestas(token) {
     const data = await res.json();
     const resultados = Array.isArray(data?.results) ? data.results : [];
     filas.push(...resultados);
-    // Solo se sigue la paginación dentro de la propia API de Baserow.
-    url =
-      typeof data?.next === "string" && data.next.startsWith(`${BASEROW_API}/`)
-        ? data.next
-        : null;
+    const total = Number(data?.count);
+    if (resultados.length < 200 || (Number.isFinite(total) && filas.length >= total)) return filas;
   }
-  if (url) throw Error("Paginación incompleta");
-  return filas;
+  throw Error("Paginación incompleta");
 }
 
 function nombreDescarga(nombre) {
