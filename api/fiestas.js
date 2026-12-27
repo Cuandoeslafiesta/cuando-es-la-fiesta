@@ -45,6 +45,9 @@ const CAMPOS = {
   programaPdf: ["programa pdf", "programa", "programacion", "programacion pdf"],
   galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
   estado: ["estado", "estado de publicacion", "publicacion", "publicado", "publicada", "visible en la web", "visible"],
+  fechaInicio: ["fecha de inicio", "fecha inicio"],
+  fechaFin: ["fecha de fin", "fecha fin"],
+  recurrente: ["recurrente", "se repite cada ano", "anual"],
 };
 
 function claveNorm(s) {
@@ -214,9 +217,9 @@ module.exports = async function handler(req, res) {
     }
 
     const filas = await leerTodasLasFiestas(token);
-    const aprobacion = require("./_aprobacion");
+    const ciclo = require("./_ciclo");
     const fiestas = filas
-      .filter((fila) => aprobacion.isLive(fila, estaPublicada(limpiarFila(fila).estado)))
+      .filter((fila) => ciclo.isPublic(fila, estaPublicada(limpiarFila(fila).estado)))
       .map(limpiarFila)
       .filter((f) => f.nombre);
 

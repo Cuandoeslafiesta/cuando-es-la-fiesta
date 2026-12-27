@@ -57,7 +57,10 @@ function formFromFiesta(fiesta, overrides = {}) {
     ambito: fiesta.ambito, estadoFecha: fiesta.estadoFecha,
     description: fiesta.description, highlight: fiesta.highlight, tip: fiesta.tip,
     sourceUrl: fiesta.sourceUrl, organizer: fiesta.organizer || "",
-    featured: fiesta.featured, hidden: false, ...overrides,
+    featured: fiesta.featured, hidden: false,
+    endYear: fiesta.endYear, endMonth: fiesta.endMonth, endDay: fiesta.endDay,
+    fechaInicio: fiesta.fechaInicio, fechaFin: fiesta.fechaFin,
+    recurrente: fiesta.recurrente, ...overrides,
   };
 }
 async function approveAndPublish(body) {
@@ -508,4 +511,86 @@ test("FIE.005: aprobación permanente, invalidación, retirada e instantánea pu
   assert.equal(schema.plan().fiestas.length, 7);
   assert.equal(schema.plan().solicitudes.length, 6);
   await assert.rejects(schema.applyToTable("jwt-de-prueba", "1407199", []), /producción/);
+});
+
+
+test("FIE.006: cola circular, ocultación, fases, archivo y reactivación", async () => {
+  const ciclo = require("../api/_ciclo");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-07-02"), "cola");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-07-03"), "observacion");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-09-03"), "preparacion-activa");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-10-03"), "actualizacion");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-11-19"), "pendiente-aprobacion");
+  assert.equal(ciclo.phaseForNext("2028-01-03", "2027-12-19"), "urgente");
+  assert.deepEqual(
+    ciclo.parseDateLabel("Del 30 de diciembre de 2027 al 2 de enero de 2028"),
+    { startDate: "2027-12-30", endDate: "2028-01-02" });
+
+  const today = ciclo.todayMadrid();
+  const start = ciclo.addDays(today, -3);
+  const end = ciclo.addDays(today, -1);
+  const startParts = ciclo.parts(start);
+  const id = 900001;
+  tables[1].push({
+    id, Nombre: "Fiesta realizada en cola", Comunidad: "Castilla-La Mancha",
+    Provincia: "Toledo", Municipio: "Toledo", Ámbito: "Municipal",
+    Mes: startParts.month, Día: startParts.day, Año: startParts.year,
+    Fecha: "Edición anterior", "Estado fecha": "Confirmada", Tipo: "Feria",
+    Descripción: "Información del año anterior que no debe volver sola.",
+    Consejo: "Consejo anterior", Enlace: "", Destacada: false,
+    Organizador: "Organizador", Estado: "Publicada", Slug: "fiesta-realizada-en-cola",
+    "Fecha de inicio": start, "Fecha de fin": end,
+  });
+  let publicFiesta = (await call("public")).fiestas.find((f) => f.id === id);
+  assert.equal(publicFiesta, undefined);
+  let data = await call("datos");
+  let queued = data.fiestas.find((f) => f.id === id);
+  assert.equal(queued.inQueue, true);
+  assert.equal(queued.hidden, true);
+  assert.equal(queued.pendingApproval, true);
+  assert.equal(queued.approvalExpired, true);
+  assert.equal(queued.cyclePhase, "cola");
+  assert.ok(queued.queuePosition >= 1);
+  assert.equal(queued.nextStartDate, ciclo.addYears(start, 1));
+
+  await call("aprobar-ficha", { form: formFromFiesta(queued) }, 409);
+  const nextYear = startParts.year + 1;
+  const updatedForm = formFromFiesta(queued, {
+    year: nextYear, month: startParts.month, day: startParts.day,
+    endYear: nextYear, endMonth: startParts.month,
+    endDay: ciclo.parts(ciclo.addDays(ciclo.addYears(start, 1), 2)).day,
+    fechaInicio: ciclo.addYears(start, 1),
+    fechaFin: ciclo.addDays(ciclo.addYears(start, 1), 2),
+    dateLabel: "Próxima edición actualizada",
+    description: "Información nueva revisada para la próxima edición.",
+  });
+  const published = await approveAndPublish({ form: updatedForm });
+  assert.equal(published.fiesta.inQueue, false);
+  assert.equal(published.fiesta.hidden, false);
+  publicFiesta = (await call("public")).fiestas.find((f) => f.id === id);
+  assert.equal(publicFiesta.descripcion, updatedForm.description);
+
+  const archived = await call("ciclo-fiesta", { id, decision: "archivar" });
+  assert.equal(archived.fiesta.archived, true);
+  assert.equal((await call("public")).fiestas.some((f) => f.id === id), false);
+  const reactivated = await call("ciclo-fiesta", { id, decision: "reactivar" });
+  assert.equal(reactivated.fiesta.archived, false);
+  assert.equal(reactivated.fiesta.pendingApproval, true);
+  assert.equal((await call("public")).fiestas.some((f) => f.id === id), false);
+
+  const oneOffId = 900002;
+  tables[1].push({
+    id: oneOffId, Nombre: "Fiesta única realizada", Comunidad: "Castilla-La Mancha",
+    Provincia: "Toledo", Municipio: "Toledo", Ámbito: "Municipal",
+    Mes: startParts.month, Día: startParts.day, Año: startParts.year,
+    Fecha: "Edición única", "Estado fecha": "Confirmada", Tipo: "Feria",
+    Descripción: "Evento de una sola vez ya realizado.", Consejo: "Consejo",
+    Estado: "Publicada", Slug: "fiesta-unica-realizada",
+    "Fecha de inicio": start, "Fecha de fin": end, Recurrente: false,
+  });
+  data = await call("datos");
+  const oneOff = data.fiestas.find((f) => f.id === oneOffId);
+  assert.equal(oneOff.archived, true);
+  assert.equal(oneOff.inQueue, false);
+  assert.equal((await call("public")).fiestas.some((f) => f.id === oneOffId), false);
 });

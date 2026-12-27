@@ -16,6 +16,7 @@ const env = require("./_entorno")(process.env);
 const {resolve} = require("./_lugares");
 const compat = require("./_compat");
 const aprobacion = require("./_aprobacion");
+const ciclo = require("./_ciclo");
 const crypto = require("crypto");
 
 const BASEROW_API = "https://api.baserow.io";
@@ -368,6 +369,11 @@ function isPublished(rowMap) {
 function normalizeFiesta(row) {
   const meta = aprobacion.metaFromRow(row, "Consejo");
   const legacyPublished = isPublished(rowByNorm(row));
+  const liveRaw = meta?.publishedVersion ? meta.live : legacyPublished;
+  const cycle = ciclo.cycleForRow(row, meta, {
+    live: liveRaw,
+    approved: meta?.status === "aprobada",
+  });
   row=compat.publicData(row);
   const map = rowByNorm(row);
   const read = keys => textValue(getFieldValue(map, keys));
@@ -393,7 +399,25 @@ function normalizeFiesta(row) {
     municipio,
     month,
     day,
-    year: numberValue(getFieldValue(map, ["ano","ano de la edicion","edicion"])) || Number(String(row["Fecha de inicio"]||"").slice(0,4)) || Number(textValue(getFieldValue(map, ALIASES.fecha)).match(/^(\d{4})-/)?.[1]) || undefined,
+    year: cycle.editionYear || numberValue(getFieldValue(map, ["ano","ano de la edicion","edicion"])) || Number(String(row["Fecha de inicio"]||"").slice(0,4)) || Number(textValue(getFieldValue(map, ALIASES.fecha)).match(/^(\d{4})-/)?.[1]) || undefined,
+    endYear: ciclo.parts(cycle.endDate)?.year || cycle.editionYear || undefined,
+    endMonth: ciclo.parts(cycle.endDate)?.month || month,
+    endDay: ciclo.parts(cycle.endDate)?.day || day,
+    fechaInicio: cycle.startDate,
+    fechaFin: cycle.endDate,
+    recurrente: cycle.recurrente,
+    cycleState: cycle.state,
+    cyclePhase: cycle.phase,
+    cyclePhaseLabel: cycle.phaseLabel,
+    inQueue: cycle.inQueue,
+    queuePosition: null,
+    nextStartDate: cycle.nextStartDate,
+    nextEndDate: cycle.nextEndDate,
+    nextEditionYear: cycle.nextEditionYear,
+    daysUntilCycle: cycle.daysUntil,
+    realized: cycle.realized,
+    archived: cycle.archived,
+    approvalExpired: cycle.approvalExpired,
     dateLabel: textValue(getFieldValue(map, ALIASES.fecha)) || `${day} de ${(MESES[month - 1] || "").toLowerCase()}`,
     tipo: textValue(getFieldValue(map, ALIASES.tipo)) || "Otra",
     ambito: ambitoValue(getFieldValue(map, ALIASES.ambito), comunidad),
@@ -405,13 +429,18 @@ function normalizeFiesta(row) {
     imageKey: null,
     featured: boolValue(getFieldValue(map, ALIASES.destacada), false),
     organizer: textValue(getFieldValue(map, ALIASES.organizador)) || null,
-    hidden: !(meta?.publishedVersion ? meta.live : legacyPublished),
-    approvalStatus: meta?.status || (legacyPublished ? "aprobada" : "pendiente"),
-    approvalLegacy: !meta && legacyPublished,
-    approvedAt: meta?.approvedAt || null,
-    approvedBy: meta?.approvedBy || (legacyPublished ? "Publicación anterior a FIE.005" : null),
-    pendingApproval: meta ? meta.status !== "aprobada" : !legacyPublished,
-    hasPublishedVersion: Boolean(meta?.publishedVersion && meta.live) || (!meta && legacyPublished),
+    hidden: !cycle.publicVisible,
+    approvalStatus: cycle.archived ? "retirada"
+      : cycle.approvalExpired ? "pendiente"
+      : meta?.status || (legacyPublished ? "aprobada" : "pendiente"),
+    approvalLegacy: !meta && legacyPublished && !cycle.approvalExpired,
+    approvedAt: cycle.approvalExpired ? null : meta?.approvedAt || null,
+    approvedBy: cycle.approvalExpired ? null
+      : meta?.approvedBy || (legacyPublished ? "Publicación anterior a FIE.005" : null),
+    pendingApproval: !cycle.archived &&
+      (cycle.inQueue || (meta ? meta.status !== "aprobada" : !legacyPublished)),
+    hasPublishedVersion: cycle.publicVisible &&
+      (Boolean(meta?.publishedVersion && meta.live) || (!meta && legacyPublished)),
     publishedAt: meta?.publishedAt || null,
     publishedBy: meta?.publishedBy || null,
     history: meta?.history || [],
@@ -651,6 +680,15 @@ function cleanForm(input) {
   if (![month,day,year].every(Number.isInteger) || year<1900 || year>2200 ||
       month<1 || month>12 || day<1 || day>new Date(Date.UTC(year,month,0)).getUTCDate())
     throw httpError(400,"Revisa el día, mes y año de la fiesta.");
+  const endParts = ciclo.parts(input.fechaFin) || {
+    year: Number.isInteger(input.endYear) ? input.endYear : year,
+    month: Number.isInteger(input.endMonth) ? input.endMonth : month,
+    day: Number.isInteger(input.endDay) ? input.endDay : day,
+  };
+  const startDate = ciclo.iso(year, month, day);
+  const endDate = ciclo.iso(endParts.year, endParts.month, endParts.day);
+  if (!endDate || endDate < startDate || ciclo.diffDays(startDate, endDate) > 366)
+    throw httpError(400,"Revisa la fecha de fin: debe ser igual o posterior a la de inicio.");
   if (input.id != null && (!Number.isSafeInteger(input.id)||input.id<1)) throw httpError(400,"Identificador no válido.");
   if (input.ambito && !["Nacional","Regional","Municipal"].includes(input.ambito))
     throw httpError(400,"Ámbito no válido.");
@@ -677,6 +715,12 @@ function cleanForm(input) {
     featured: Boolean(input?.featured),
     hidden: input.hidden !== false,
     year: Math.round(numberValue(input?.year) ?? new Date().getFullYear()),
+    endYear: endParts.year,
+    endMonth: endParts.month,
+    endDay: endParts.day,
+    fechaInicio: startDate,
+    fechaFin: endDate,
+    recurrente: input?.recurrente !== false,
   };
   if (form.name.length < 3) throw httpError(400, "Escribe el nombre de la fiesta.");
   if (form.ambito === "Nacional") {
@@ -764,11 +808,12 @@ async function buildFiestaPayload(form, options = {}) {
   setPayloadField(payload, findField(fieldsMap, ALIASES.dia), form.day);
   setPayloadField(payload, findField(fieldsMap, ["ano","ano de la edicion","edicion"]), form.year);
   const start=fieldsMap.get("fecha de inicio");
-  if(start?.type==="date" && (!previous || previous.year!==form.year || previous.day!==form.day || previous.month!==form.month)){
-    const end=options.existingRow?.["Fecha de fin"];
-    if(end && end.slice(0,10)<compat.iso(form))throw httpError(409,"La fecha de inicio supera la fecha de fin existente.");
-    payload[start.name]=compat.iso(form);
-  }
+  if(start?.type==="date") payload[start.name]=form.fechaInicio;
+  const endField=fieldsMap.get("fecha de fin") || fieldsMap.get("fecha fin");
+  if(endField?.type==="date") payload[endField.name]=form.fechaFin;
+  const recurrenteField=findField(fieldsMap,["recurrente","se repite cada ano","anual"]);
+  if(recurrenteField) setPayloadField(payload,recurrenteField,form.recurrente,
+    form.recurrente ? ["Sí","Recurrente","Anual"] : ["No","Única","Una sola vez"]);
   const fechaField = findField(fieldsMap, ALIASES.fecha);
   if (fechaField?.type === "date") {
     const iso = `${form.year}-${String(form.month).padStart(2, "0")}-${String(form.day).padStart(2, "0")}`;
@@ -882,8 +927,13 @@ async function requestPage(page=1) {
 }
 async function loadDatos() {
   const [fiestasRows,first] = await Promise.all([getRows(FIESTAS_TABLE_ID),requestPage()]);
+  const fiestas = fiestasRows.map(normalizeFiesta).filter(f=>f.name);
+  fiestas.filter(f=>f.inQueue)
+    .sort((a,b)=>String(a.nextStartDate).localeCompare(String(b.nextStartDate)) ||
+      a.name.localeCompare(b.name,"es"))
+    .forEach((fiesta,index)=>{ fiesta.queuePosition=index+1; });
   return {
-    fiestas: fiestasRows.map(normalizeFiesta).filter(f=>f.name).sort((a,b)=>a.name.localeCompare(b.name,"es")),
+    fiestas: fiestas.sort((a,b)=>a.name.localeCompare(b.name,"es")),
     ...first,
     transferencias:require("./_etapa").transferencias,
     solicitudes:first.solicitudes.sort((a,b)=>b.id-a.id)
@@ -921,6 +971,8 @@ function fiestaContent(form, body, existingRow) {
       estadoFecha: form.estadoFecha, description: form.description,
       highlight: form.highlight, tip: form.tip, sourceUrl: form.sourceUrl,
       organizer: form.organizer, featured: form.featured,
+      fechaInicio: form.fechaInicio, fechaFin: form.fechaFin,
+      recurrente: form.recurrente,
     },
     cartel: media("cartel", ALIASES.cartel, body?.quitarCartel),
     programa: media("programa", ALIASES.programa, body?.quitarPrograma),
@@ -938,6 +990,7 @@ function changedFieldNames(existingRow, form, body) {
     ambito: "ámbito", estadoFecha: "estado de la fecha", description: "descripción",
     highlight: "qué no perderse", tip: "consejo", sourceUrl: "enlace oficial",
     organizer: "organizador", featured: "destacada", hidden: "visibilidad",
+    fechaInicio: "fecha de inicio", fechaFin: "fecha de fin", recurrente: "recurrencia",
   };
   const changed = Object.entries(labels)
     .filter(([key]) => String(previous[key] ?? "") !== String(form[key] ?? ""))
@@ -1033,11 +1086,46 @@ async function guardarFiesta(body, req, modeOverride) {
     });
   }
   const changed = changedFieldNames(existingRow, form, body);
-  const wasLive = Boolean(meta.publishedVersion && meta.live);
+  const today = ciclo.todayMadrid();
+  const existingCycle = existingRow ? ciclo.cycleForRow(existingRow, meta, {
+    live: meta.publishedVersion ? meta.live : legacyPublished,
+    approved: meta.status === "aprobada", today,
+  }) : null;
+  const formRealized = form.fechaFin < today;
+  const archived = existingCycle?.archived && meta.cycle?.state === "archivada";
+  if (archived && ["aprobar", "publicar"].includes(mode))
+    throw httpError(409, "Esta fiesta está archivada. Reactívala antes de aprobarla o publicarla.");
+  if (formRealized && ["aprobar", "publicar"].includes(mode))
+    throw httpError(409, "Esa edición ya se realizó y está oculta. Actualiza las fechas y la información de la próxima edición antes de aprobarla.");
+  const wasLive = Boolean(existingCycle?.publicVisible);
+  const nextStartDate = formRealized && form.recurrente ? ciclo.addYears(form.fechaInicio, 1) : null;
+  const duration = Math.max(0, ciclo.diffDays(form.fechaInicio, form.fechaFin) || 0);
+  meta = { ...meta, cycle: ciclo.normalizeCycle({
+    state: archived ? "archivada" : formRealized ? (form.recurrente ? "cola" : "archivada") : "activa",
+    recurrente: form.recurrente,
+    editionYear: form.year,
+    startDate: form.fechaInicio,
+    endDate: form.fechaFin,
+    nextStartDate,
+    nextEndDate: nextStartDate ? ciclo.addDays(nextStartDate, duration) : null,
+    queueSince: formRealized && form.recurrente
+      ? (meta.cycle?.queueSince || now) : null,
+    completedAt: formRealized ? (meta.cycle?.completedAt || now) : null,
+    archivedAt: archived || (formRealized && !form.recurrente)
+      ? (meta.cycle?.archivedAt || now) : null,
+  }) };
+  if (formRealized) {
+    meta = { ...meta, status: "pendiente", live: false };
+    if (existingRow && meta.cycle.state === "cola" &&
+        !meta.history.some((item) => item.action === "realizada-en-cola" &&
+          item.details?.includes(form.fechaFin)))
+      meta = aprobacion.addHistory(meta, "realizada-en-cola",
+        `Edición finalizada el ${form.fechaFin}; oculta al público y en cola para ${nextStartDate}`, now);
+  }
 
   if (mode === "publicar") {
     const legacyUnchanged = !aprobacion.metaFromRow(existingRow, "Consejo") && legacyPublished &&
-      changed.length === 0;
+      !existingCycle?.approvalExpired && changed.length === 0;
     if (legacyUnchanged) {
       meta = { ...meta, status: "aprobada", approvedAt: null,
         approvedBy: "Publicación anterior a FIE.005", approvedHash: hash };
@@ -1070,7 +1158,8 @@ async function guardarFiesta(body, req, modeOverride) {
     meta = { ...meta, live: false };
     meta = aprobacion.addHistory(meta, "retirada-de-publicacion", "La última versión deja de mostrarse", now);
   }
-  const estadoPublicada = mode === "publicar" ? true
+  const estadoPublicada = formRealized || archived ? false
+    : mode === "publicar" ? true
     : form.hidden ? false : wasLive;
 
   const cartelFiles = body?.cartel ? [await uploadToBaserow(body.cartel, "imagen")] : undefined;
@@ -1107,6 +1196,7 @@ async function guardarFiesta(body, req, modeOverride) {
   }
   if (mode === "publicar") {
     meta = { ...meta, live: true, publishedAt: now, publishedBy: aprobacion.RESPONSABLE,
+      cycle: { ...meta.cycle, state: "activa", queueSince: null, completedAt: null },
       publishedVersion: aprobacion.snapshotFromRow(saved) };
     meta = aprobacion.addHistory(meta, "publicada", changed.length ? "Campos: " + changed.join(", ") : "Sin cambios", now);
     saved = await writeApprovalMeta(saved, meta);
@@ -1116,6 +1206,64 @@ async function guardarFiesta(body, req, modeOverride) {
       : mode === "retirar" ? "aprobacion-retirada" : "borrador-guardado");
   return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite(),
     ...(avisoTrazabilidad ? { avisoTrazabilidad } : {}) };
+}
+
+async function decidirCicloFiesta(body) {
+  const id = numberValue(body?.id);
+  const decision = String(body?.decision || "");
+  if (!id || !["archivar", "reactivar"].includes(decision))
+    throw httpError(400, "Decisión de ciclo no válida.");
+  const row = (await getRows(FIESTAS_TABLE_ID)).find((item) => numberValue(item.id) === id);
+  if (!row) throw httpError(404, "Fiesta no encontrada.");
+  const fields = await getFields(FIESTAS_TABLE_ID);
+  const fieldsMap = fieldByNorm(fields);
+  const legacyPublished = isPublished(rowByNorm(row));
+  let meta = aprobacion.metaFromRow(row, "Consejo") || aprobacion.normalizeMeta({
+    live: legacyPublished,
+    publishedVersion: legacyPublished ? aprobacion.snapshotFromRow(row) : null,
+  });
+  const current = normalizeFiesta(row);
+  const now = new Date().toISOString();
+  if (decision === "archivar") {
+    meta = { ...meta, status: "retirada", live: false, cycle: ciclo.normalizeCycle({
+      ...meta.cycle, state: "archivada", recurrente: current.recurrente,
+      editionYear: current.year, startDate: current.fechaInicio, endDate: current.fechaFin,
+      nextStartDate: current.nextStartDate, nextEndDate: current.nextEndDate,
+      archivedAt: now,
+    }) };
+    meta = aprobacion.addHistory(meta, "archivada",
+      "Oculta al público y fuera de la cola circular", now);
+  } else {
+    const realized = current.fechaFin && current.fechaFin < ciclo.todayMadrid();
+    meta = { ...meta, status: "pendiente", live: false, cycle: ciclo.normalizeCycle({
+      ...meta.cycle, state: realized && current.recurrente ? "cola" : "activa",
+      recurrente: current.recurrente, editionYear: current.year,
+      startDate: current.fechaInicio, endDate: current.fechaFin,
+      nextStartDate: current.nextStartDate, nextEndDate: current.nextEndDate,
+      queueSince: realized && current.recurrente ? now : null, archivedAt: null,
+    }) };
+    meta = aprobacion.addHistory(meta, "reactivada",
+      realized ? "Vuelve a la cola; requiere revisión y aprobación" :
+        "Vuelve como borrador; requiere aprobación antes de publicar", now);
+  }
+  const payload = {};
+  const estadoField = findField(fieldsMap, ALIASES.estado);
+  if (estadoField) setPayloadField(payload, estadoField,
+    estadoField.type === "boolean" ? false : "Borrador",
+    ["Borrador", "Oculta", "No publicada", "Pendiente", "No"]);
+  const write = (aliases, value, choices = []) => {
+    const field = findField(fieldsMap, aliases);
+    if (field) setPayloadField(payload, field, value, choices);
+  };
+  write(aprobacion.FIELD_ALIASES.estado, decision === "archivar" ? "Retirada" : "Pendiente",
+    [decision === "archivar" ? "Retirada" : "Pendiente"]);
+  write(aprobacion.FIELD_ALIASES.historial, JSON.stringify(meta.history));
+  write(aprobacion.FIELD_ALIASES.revisionPendiente, decision !== "archivar");
+  const consejoField = findField(fieldsMap, ALIASES.consejo);
+  if (consejoField) payload[consejoField.name] =
+    aprobacion.packMeta(String(row[consejoField.name] || ""), meta);
+  const saved = await updateRow(FIESTAS_TABLE_ID, id, payload);
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite() };
 }
 
 function solicitudMetaPayload(row, fieldsMap, meta) {
@@ -1222,7 +1370,11 @@ async function revisarSolicitud(body) {
   const programaFiles = filesValue(getFieldValue(solicitudMap, ALIASES.programa))
     .filter((file) => file.name).map((file) => ({ name: file.name }));
   const now = new Date().toISOString();
-  let fiestaMeta = aprobacion.normalizeMeta({ status: "pendiente", solicitudId: id });
+  let fiestaMeta = aprobacion.normalizeMeta({ status: "pendiente", solicitudId: id, cycle: {
+    state: form.fechaFin < ciclo.todayMadrid() ? "cola" : "activa",
+    recurrente: form.recurrente, editionYear: form.year,
+    startDate: form.fechaInicio, endDate: form.fechaFin,
+  } });
   fiestaMeta = aprobacion.addHistory(fiestaMeta,
     "solicitud-aprobada-pendiente-aprobacion-interna",
     "Solicitud externa " + id + " aprobada; falta aprobar la ficha antes de publicar", now);
@@ -1342,7 +1494,14 @@ module.exports = async function handler(req, res) {
         payload[name.name] = textValue(row[name.name]) + " (copia)";
         if (!setPayloadField(payload,state,state.type === "boolean" ? false : "Borrador",["Borrador","Oculta","No publicada","Pendiente","No"])) throw httpError(409,"No existe estado de borrador.");
         if (slug) payload[slug.name] = slugify(payload[name.name]) + "-" + crypto.randomBytes(5).toString("hex");
-        let duplicateMeta = aprobacion.normalizeMeta({ status: "pendiente" });
+        const original = normalizeFiesta(row);
+        let duplicateMeta = aprobacion.normalizeMeta({ status: "pendiente", cycle: {
+          state: original.realized ? (original.recurrente ? "cola" : "archivada") : "activa",
+          recurrente: original.recurrente, editionYear: original.year,
+          startDate: original.fechaInicio, endDate: original.fechaFin,
+          nextStartDate: original.nextStartDate, nextEndDate: original.nextEndDate,
+          queueSince: original.inQueue ? new Date().toISOString() : null,
+        } });
         duplicateMeta = aprobacion.addHistory(duplicateMeta, "duplicada-como-borrador",
           "Copia de la ficha " + id + "; requiere aprobación interna antes de publicar");
         const consejoField = findField(map, ALIASES.consejo);
@@ -1359,6 +1518,7 @@ module.exports = async function handler(req, res) {
         await baserow(`/api/database/rows/table/${table}/${id}/`, { method: "DELETE" });
         return send(res, 200, { ok: true, datos: await loadDatos() });
       }
+      if (action === "ciclo-fiesta") return send(res, 200, await decidirCicloFiesta(body));
       if (action === "revisar-solicitud") return send(res, 200, await revisarSolicitud(body));
     }
     return send(res, 404, { error: "Acción del panel no encontrada." });
