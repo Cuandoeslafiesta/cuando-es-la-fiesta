@@ -850,8 +850,21 @@ async function refreshAfterWrite() {
   try { return await loadDatos(); } catch { return null; }
 }
 
-async function guardarFiesta(body) {
+function firmaAprobacion(body, req) {
+  const { aprobacion, ...contenido } = body;
+  return crypto.createHmac("sha256", sessionSecret())
+    .update("aprobacion-fiesta\n" + (req.headers.cookie || "") + "\n" + JSON.stringify(contenido))
+    .digest("hex");
+}
+function verificarAprobacion(body, req) {
+  const token = body.aprobacion;
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) ||
+      !crypto.timingSafeEqual(Buffer.from(token,"hex"), Buffer.from(firmaAprobacion(body,req),"hex")))
+    throw httpError(403,"Revisa y aprueba la ficha antes de publicar.");
+}
+async function guardarFiesta(body, req) {
   const form = cleanForm(body?.form || body);
+  if (!form.hidden) verificarAprobacion(body, req);
   const rows = form.id ? await getRows(FIESTAS_TABLE_ID) : [];
   const existingRow = form.id ? rows.find((row) => numberValue(row.id) === form.id) : null;
   if (form.id && !existingRow) throw httpError(404, "Esa fiesta ya no está en Baserow.");
@@ -1042,7 +1055,11 @@ module.exports = async function handler(req, res) {
         if (!aviso) throw httpError(502,"Comprueba la configuración de Gmail y la dirección de contacto.");
         return send(res,200,{ok:true});
       }
-      if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "aprobar-ficha") {
+        cleanForm(body.form);
+        return send(res,200,{ok:true,aprobacion:firmaAprobacion(body,req)});
+      }
+      if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
