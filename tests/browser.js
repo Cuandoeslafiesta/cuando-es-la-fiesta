@@ -196,6 +196,18 @@ if (demo) {
     );
     await page.goto("https://local.test/#explorar");
     await page.getByText("Día de prueba", { exact: true }).first().waitFor();
+    tables[1].push(
+      {id:125,Nombre:"La Vijanera infantil",Comunidad:"Cantabria",Provincia:"Cantabria",Municipio:"Silió (Molledo)",Mes:1,Día:2,Fecha:"2 de enero 12:00",Estado:"Publicada",Slug:"vijanera",Descripción:"Ficha infantil de prueba."},
+      {id:185,Nombre:"La Vijanera",Comunidad:"Cantabria",Provincia:"Cantabria",Municipio:"Silió (Molledo)",Mes:1,Día:3,Fecha:"3 de enero 12:00",Estado:"Publicada",Slug:"la-vijanera-infantil-copia-19095b3a95",Descripción:"Ficha principal de prueba."},
+    );
+    await page.reload();
+    await page.getByLabel("Buscar fiesta, pueblo o provincia").fill("Vijanera");
+    await page.locator("button",{hasText:"Ficha principal de prueba."}).first().click();
+    await page.getByRole("heading",{name:"La Vijanera",exact:true}).waitFor();
+    const dialog=page.getByRole("dialog",{name:"Ficha de La Vijanera"});
+    await dialog.getByText("Ficha principal de prueba.").waitFor();
+    assert.equal(await dialog.getByText("Ficha infantil de prueba.").count(),0);
+    await page.keyboard.press("Escape");
     await checkNav();
     assert.deepEqual(errors, []);
     console.log(
