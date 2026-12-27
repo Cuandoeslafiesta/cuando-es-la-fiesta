@@ -1876,7 +1876,7 @@ function Nb({ data: e }) {
                   onClick: async (ev) => {
                     const btn = ev.currentTarget; btn.disabled = true;
                     try {
-                      const ids176 = [96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106];
+                      const ids176 = [99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109];
                       for (let i = 0; i < ids176.length; i++) {
                         btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
                         const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
@@ -1885,6 +1885,7 @@ function Nb({ data: e }) {
                           $i("adjuntar-portada-id-temporal", { method: "POST", body: JSON.stringify({ id: ids176[i], cartel: { name: `portada-${ids176[i]}.jpg`, mimeType: "image/jpeg", dataBase64 } }) }),
                           new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}`)), 90000)),
                         ]);
+                        await new Promise((resolve) => setTimeout(resolve, 3000));
                       }
                       await pa(); f(`TANDA ADJUNTADA: ${ids176.length} PORTADAS COMO REVISIÓN PENDIENTE, SIN PUBLICAR.`);
                     } catch (j) { c(j instanceof Error ? j.message : "No se pudo adjuntar la tanda."); }
