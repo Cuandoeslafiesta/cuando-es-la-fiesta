@@ -1401,38 +1401,6 @@ async function revisarSolicitud(body) {
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
-async function listarSinPortadaTemporal() {
-  const rows = await getRows(FIESTAS_TABLE_ID);
-  const fiestas = rows.map(normalizeFiesta);
-  const sin = fiestas.filter((f) => !f.cartelUrl).map((f) => ({
-    id: f.id, name: f.name, municipio: f.municipio, provincia: f.provincia,
-    comunidad: f.comunidad, month: f.month, day: f.day, tipo: f.tipo,
-    ambito: f.ambito, description: f.description, highlight: f.highlight,
-    pendingApproval: f.pendingApproval, hasPublishedVersion: f.hasPublishedVersion,
-  }));
-  return { total: fiestas.length, conPortada: fiestas.length - sin.length, sinPortada: sin.length, fiestas: sin };
-}
-
-async function adjuntarPortadaIdTemporal(body, req) {
-  const id = Number(body?.id);
-  if (!Number.isSafeInteger(id) || !body?.cartel) throw httpError(400, "Falta la fiesta o su portada.");
-  const rows = await getRows(FIESTAS_TABLE_ID);
-  const row = rows.find((item) => numberValue(item.id) === id);
-  if (!row) throw httpError(404, "No se encontró la fiesta.");
-  const fiesta = normalizeFiesta(row);
-  if (fiesta.cartelUrl) return { ok: true, saltada: true, fiesta };
-  const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
-  const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
-  return guardarFiesta({
-    form: { ...fiesta, year: fiesta.year || 2027,
-      fechaInicio: fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
-      fechaFin: fiesta.fechaFin || fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
-      organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
-    cartel: body.cartel,
-    modo: "borrador",
-  }, req, "borrador", { skipRefresh: true, preserveTerritory: true });
-}
-
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
@@ -1500,8 +1468,6 @@ module.exports = async function handler(req, res) {
       if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar"));
       if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
-      if (action === "listar-sin-portada-temporal") return send(res, 200, await listarSinPortadaTemporal());
-      if (action === "adjuntar-portada-id-temporal") return send(res, 200, await adjuntarPortadaIdTemporal(body, req));
       if (action === "duplicar-fiesta") {
         const id = Number(body?.id);
         if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
