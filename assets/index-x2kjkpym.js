@@ -1876,12 +1876,15 @@ function Nb({ data: e }) {
                   onClick: async (ev) => {
                     const btn = ev.currentTarget; btn.disabled = true;
                     try {
-                      const ids176 = [52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62];
+                      const ids176 = [53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63];
                       for (let i = 0; i < ids176.length; i++) {
                         btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
                         const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
                         const dataBase64 = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
-                        await $i("adjuntar-portada-id-temporal", { method: "POST", body: JSON.stringify({ id: ids176[i], cartel: { name: `portada-${ids176[i]}.jpg`, mimeType: "image/jpeg", dataBase64 } }) });
+                        await Promise.race([
+                          $i("adjuntar-portada-id-temporal", { method: "POST", body: JSON.stringify({ id: ids176[i], cartel: { name: `portada-${ids176[i]}.jpg`, mimeType: "image/jpeg", dataBase64 } }) }),
+                          new Promise((_, reject) => setTimeout(() => reject(new Error(`Tiempo agotado en id ${ids176[i]}`)), 90000)),
+                        ]);
                       }
                       await pa(); f(`TANDA ADJUNTADA: ${ids176.length} PORTADAS COMO REVISIÓN PENDIENTE, SIN PUBLICAR.`);
                     } catch (j) { c(j instanceof Error ? j.message : "No se pudo adjuntar la tanda."); }
