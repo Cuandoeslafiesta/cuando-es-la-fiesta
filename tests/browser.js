@@ -146,10 +146,13 @@ if (demo) {
     assert.equal(tables[1].length, 1);
     assert.equal(tables[1][0].Estado.value, "Borrador");
     await button(/🎉 Fiestas/);
+    await page.getByText(/Cola circular \(0\)/).first().waitFor();
     await page.getByText(/Pendientes de aprobación \(1\)/).first().waitFor();
     await button(/Pendientes de aprobación/);
     await page.getByText("Pendiente de aprobación", {exact:true}).first().waitFor();
     await button(/Editar y previsualizar Fiesta del río/);
+    await page.getByLabel("Fecha de fin de la fiesta").waitFor();
+    await page.getByText(/Se repite cada año/).waitFor();
     await page.getByLabel(/Visible en la web/).check();
     assert.equal(await page.getByRole("button", {name:"Guardar y publicar"}).isDisabled(), true);
     await button("Aprobar ficha");
