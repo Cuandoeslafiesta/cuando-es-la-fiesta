@@ -529,6 +529,13 @@ async function solicitar(req, res) {
   limite.set(ip, cuota);
   if (++cuota.total > 10) throw httpError(429,"Demasiadas solicitudes. Vuelve a intentarlo en unos minutos.");
   const body = await readBody(req);
+  const payload = await requestPayload(body);
+  const saved = await createRow(SOLICITUDES_TABLE_ID,payload);
+  const aviso = await notificar(saved,"recibida");
+  return send(res,201,{id:saved.id,aviso});
+}
+
+async function requestPayload(body, schema) {
   function leer(key, max, min=1) {
     const value = typeof body[key] === "string" ? body[key].trim() : "";
     if (value.length < min || value.length > max) throw httpError(400,"Revisa el campo " + key);
@@ -546,7 +553,7 @@ async function solicitar(req, res) {
     tipo:leer("tipo",60), dateLabel:leer("dateLabel",120,3),
     description:leer("description",5000,20), sourceUrl:leer("website",300,0)
   });
-  const fields = fieldByNorm(await getFields(SOLICITUDES_TABLE_ID));
+  const fields = schema || fieldByNorm(await getFields(SOLICITUDES_TABLE_ID));
   const payload = {};
   function write(names,value,choices=[]) {
     const field = findField(fields,names);
@@ -595,9 +602,28 @@ async function solicitar(req, res) {
     if (findField(fields,ALIASES[key])?.type!=="file") throw httpError(503,"Campo de archivos no disponible.");
     write(ALIASES[key],[await uploadToBaserow(body[key],kind)]);
   }
-  const saved = await createRow(SOLICITUDES_TABLE_ID,payload);
-  const aviso = await notificar(saved,"recibida");
-  return send(res,201,{id:saved.id,aviso});
+  return payload;
+}
+
+// Solo el panel autenticado puede importar. Cada bloque se valida antes de escribir.
+async function importRequests(body) {
+  const items = body.items;
+  if (!Array.isArray(items) || !items.length || items.length > 50)
+    throw httpError(400,"Envía bloques de 1 a 50 solicitudes.");
+  const schema = fieldByNorm(await getFields(SOLICITUDES_TABLE_ID));
+  if (!schema.has("municipio propuesto")) throw httpError(409,"Revisa el esquema de solicitudes.");
+  const payload = [];
+  for (const item of items) {
+    if (!item || item.cartel || item.programa) throw httpError(400,"Revisa las filas del lote.");
+    payload.push(await requestPayload(item, schema));
+  }
+  const result = await baserow("/api/database/rows/table/"+SOLICITUDES_TABLE_ID+"/batch/?user_field_names=true", {
+    method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({items:payload})
+  });
+  const ids=result?.items?.map(r=>r.id);
+  if(ids?.length!==items.length || ids.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(ids).size!==ids.length)
+    throw httpError(502,"Respuesta incompleta. Revisa las solicitudes antes de repetir.");
+  return {ok:true,ids};
 }
 
 function cleanForm(input) {
@@ -800,18 +826,19 @@ async function buildFiestaPayload(form, options = {}) {
   return payload;
 }
 
+// Fraccionar la respuesta privada evita superar el tamaño de respuesta de Vercel.
+async function requestPage(page=1) {
+  if(!Number.isSafeInteger(page)||page<1||page>200) throw httpError(400,"Página no válida.");
+  const data=await baserow("/api/database/rows/table/"+SOLICITUDES_TABLE_ID+"/?user_field_names=true&size=100&page="+page);
+  if(!Array.isArray(data?.results))throw httpError(502,"No se pudieron leer las solicitudes.");
+  return {solicitudes:data.results.map(normalizeSolicitud), totalSolicitudes:data.count??data.results.length};
+}
 async function loadDatos() {
-  const [fiestasRows, solicitudesRows] = await Promise.all([
-    getRows(FIESTAS_TABLE_ID),
-    getRows(SOLICITUDES_TABLE_ID),
-  ]);
+  const [fiestasRows,first] = await Promise.all([getRows(FIESTAS_TABLE_ID),requestPage()]);
   return {
-    fiestas: fiestasRows.map(normalizeFiesta)
-      .filter((fiesta) => fiesta.name)
-      .sort((a, b) => a.name.localeCompare(b.name, "es")),
-    solicitudes: solicitudesRows.map(normalizeSolicitud)
-      .filter((solicitud) => solicitud.fiestaName || solicitud.organizerName)
-      .sort((a, b) => b.id - a.id),
+    fiestas: fiestasRows.map(normalizeFiesta).filter(f=>f.name).sort((a,b)=>a.name.localeCompare(b.name,"es")),
+    ...first,
+    solicitudes:first.solicitudes.sort((a,b)=>b.id-a.id)
   };
 }
 
@@ -948,6 +975,15 @@ async function revisarSolicitud(body) {
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
+    // La app llama desde el dispositivo para mantener la cuota por visitante.
+    if(action==="solicitar" && ["OPTIONS","POST"].includes(req.method) &&
+      /^https:\/\/[a-z0-9.-]+\.base44\.(app|com)$/i.test(req.headers?.origin||"")){
+      res.setHeader("Access-Control-Allow-Origin",req.headers.origin);
+      res.setHeader("Vary","Origin");
+      res.setHeader("Access-Control-Allow-Methods","POST");
+      res.setHeader("Access-Control-Allow-Headers","Content-Type, X-Panel-Fiestas");
+      if(req.method==="OPTIONS"){res.status(204);return res.end();}
+    }
     if (req.method === "GET" && action === "estado") {
       return send(res, 200, { configured: configured(), authenticated: authenticated(req) });
     }
@@ -981,6 +1017,8 @@ module.exports = async function handler(req, res) {
     if (env.preview && req.method === "GET" && action === "diagnostico") {
       return send(res, 200, await require("./_ensayo").diagnose(env));
     }
+    if (req.method === "GET" && action === "pagina-solicitudes")
+      return send(res,200,await requestPage(Number(req.query.page)));
     if (req.method === "GET" && action === "datos") {
       return send(res, 200, await loadDatos());
     }
@@ -989,6 +1027,7 @@ module.exports = async function handler(req, res) {
         return send(res, 403, { error: "Petición no válida." });
       }
       const body = await readBody(req);
+      if (action === "importar-solicitudes") return send(res,200,await importRequests(body));
       if (action === "reenviar-aviso") {
         const row = (await getRows(SOLICITUDES_TABLE_ID)).find(item=>item.id===body.id);
         if (!row) throw httpError(404,"Solicitud no encontrada.");

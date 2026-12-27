@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node scripts/build.js && node tests/api.test.js && node tests/integrations.test.js",
+    "volumen": "node scripts/build.js && node tests/volumen.js && node tests/browser.js --lote",
     "browser": "node scripts/build.js && node tests/browser.js && node tests/browser.js --demo",
     "build": "node scripts/build.js",
     "schema": "node scripts/esquema.js",
@@ -11,9 +12,16 @@
     "gmail": "node scripts/gmail.js"
   },
   "dependencies": {
+    "exceljs": "4.4.0",
     "nodemailer": "11.4.0"
   },
   "devDependencies": {
     "playwright": "1.66.1"
+  },
+  "overrides": {
+    "exceljs": {
+      "unzipper": "^0.12.5",
+      "uuid": "^11.1.1"
+    }
   }
 }

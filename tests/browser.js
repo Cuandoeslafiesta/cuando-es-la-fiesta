@@ -118,6 +118,27 @@ if (demo) {
     await page.locator("input[type=password]").fill("test-only");
     await page.locator("input[type=password]").press("Enter");
     await button(/Solicitudes/);
+    if(process.argv.includes("--lote")){
+      page.setDefaultTimeout(25000);
+      const Excel=require("exceljs"),{template}=await import("../assets/lotes.js");
+      const book=new Excel.Workbook();
+      await book.xlsx.load(await template(Excel));
+      for(let i=1;i<=1000;i++)book.worksheets[0].addRow(["Evento "+i,"Jaén","Aldeaquemada","15/08/2027","Celebración de prueba con música","Feria","","","Entidad","Ana","test@example.org"]);
+      await button("Importar Excel");
+      await page.locator("dialog input[type=file]").setInputFiles({name:"prueba.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:await book.xlsx.writeBuffer()});
+      await button("Guardar 1000 solicitudes pendientes");
+      await page.getByText(/1000 guardadas/).waitFor();
+      assert.equal(tables[2].length,1001);
+      await page.getByRole("button",{name:"Cerrar",exact:true}).click();
+      await page.getByText(/1001 de 1001 solicitudes/).waitFor();
+      await page.getByLabel("Página de solicitudes").selectOption("41");
+      await page.getByText("Fiesta del río",{exact:true}).first().waitFor();
+      await page.getByLabel("Buscar solicitudes").fill("Evento 735");
+      await page.getByText(/1 de 1001 solicitudes/).waitFor();
+      assert.deepEqual(errors,[]);
+      console.log("OK · 1000 filas Excel y una solicitud web, 41 páginas y búsqueda");
+      return;
+    }
     await button(/Aprobar y publicar/);
     await page.waitForTimeout(400);
     assert.equal(tables[1].length, 1);

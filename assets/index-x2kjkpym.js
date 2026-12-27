@@ -1096,9 +1096,41 @@ function jv({
     ],
   });
 }
-function pd({fiesta:e,onEdit:a,origen:t}){let n=e.cartelUrl??(e.imageKey?Zs[e.imageKey]:void 0),i=vi[e.tipo]??"#c1272d";return d("article",{className:"overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-sm",children:[d("button",{type:"button",onClick:()=>a(e),className:"block w-full text-left","aria-label":`Editar y previsualizar ${e.name}`,children:[d("span",{className:"relative block",children:[n?o("img",{src:n,alt:`${e.name} en ${e.municipio}`,className:"h-40 w-full object-cover",loading:"lazy"}):d("span",{className:"flex h-40 w-full flex-col justify-between p-4 text-white",style:{background:`linear-gradient(135deg, ${i}, #041e3d)`},children:[d("span",{className:"font-display text-5xl font-extrabold leading-none",children:[e.day,d("span",{className:"text-lg",children:[" ",Ge[e.month-1]??""]})]}),d("span",{className:"text-sm font-bold opacity-90",children:[e.tipo," · ",e.comunidad]})]}),o("span",{className:`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${e.hidden?"bg-neutral-600":"bg-[var(--green)]"}`,children:e.hidden?"Borrador":"Publicada"}),e.featured&&o("span",{className:"absolute right-3 top-3 rounded-full bg-[var(--yellow)] px-2.5 py-1 text-[11px] font-extrabold text-black shadow",children:"★ Destacada"})]}),d("span",{className:"block p-4 pb-2",children:[d("span",{className:"flex flex-wrap gap-1.5",children:[o("span",{className:"rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white",style:{background:i},children:e.tipo}),o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:e.ambito}),e.programaUrl&&o("span",{className:"rounded-full bg-[var(--green)] px-2 py-0.5 text-[11px] font-extrabold text-white",children:"⬇ PDF"}),e.galeriaUrls.length>0&&d("span",{className:"rounded-full bg-[#0a4d8f] px-2 py-0.5 text-[11px] font-extrabold text-white",children:["\uD83D\uDCF8 ",e.galeriaUrls.length]}),t&&o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:t})]}),o("span",{className:"font-display mt-2 block text-xl font-extrabold leading-tight",children:e.name}),d("span",{className:"mt-1 block text-sm font-semibold",children:[e.municipio," · ",e.provincia]}),o("span",{className:"block text-sm text-[var(--dim)]",children:e.dateLabel})]})]}),o("div",{className:"px-4 pb-4",children:o("button",{type:"button",onClick:()=>a(e),className:"w-full rounded-full bg-[var(--accent)] px-4 py-2.5 font-display font-extrabold text-white",children:"✏️ Editar y previsualizar"})})]})}async function $i(e,a={}){let t=await fetch(`/api/panel?action=${encodeURIComponent(e)}`,{...a,headers:{accept:"application/json",...a.body?{"content-type":"application/json","x-panel-fiestas":"1"}:{},...a.headers??{}}}),n=await t.json().catch(()=>null);if(!t.ok){let i=n&&typeof n==="object"&&"error"in n?String(n.error):"No se pudo conectar con tu panel.";throw Error(i)}if(n?.ok&&n.datos===null){window.alert("Cambio guardado. Recarga el panel para actualizar la lista.");location.reload()}if(n?.datos)Fe.invalidateQueries({queryKey:["home"]});return n}function Fs(e){return{name:e.name,year:e.year,comunidad:e.comunidad,provincia:e.provincia,municipio:e.municipio,month:e.month,day:e.day,dateLabel:e.dateLabel,tipo:e.tipo,ambito:["Nacional","Regional","Municipal"].includes(e.ambito)?e.ambito:"Municipal",estadoFecha:["confirmada","prevista","pendiente"].includes(e.estadoFecha)?e.estadoFecha:"pendiente",description:e.description,highlight:e.highlight,tip:e.tip,sourceUrl:e.sourceUrl,organizer:e.organizer??"",featured:e.featured,hidden:e.hidden}}function fd(e){return{cartelUrl:e.cartelUrl,programaUrl:e.programaUrl,galeriaUrls:e.galeriaUrls}}function Gb(e){return{id:e.id,slug:e.slug,name:e.name,year:e.year,comunidad:e.comunidad,provincia:e.provincia,municipio:e.municipio,month:e.month,day:e.day,dateLabel:e.dateLabel,tipo:e.tipo,ambito:e.ambito,estadoFecha:e.estadoFecha,description:e.description,highlight:e.highlight,tip:e.tip,sourceUrl:e.sourceUrl,imageKey:e.imageKey,featured:e.featured,organizer:e.organizer,hidden:!1,ownerEdited:!0,inCatalog:!1,cartelUrl:e.cartelUrl,programaUrl:e.programaUrl,galeriaUrls:e.galeriaUrls}}
+function pd({fiesta:e,onEdit:a,origen:t}){let n=e.cartelUrl??(e.imageKey?Zs[e.imageKey]:void 0),i=vi[e.tipo]??"#c1272d";return d("article",{className:"overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-sm",children:[d("button",{type:"button",onClick:()=>a(e),className:"block w-full text-left","aria-label":`Editar y previsualizar ${e.name}`,children:[d("span",{className:"relative block",children:[n?o("img",{src:n,alt:`${e.name} en ${e.municipio}`,className:"h-40 w-full object-cover",loading:"lazy"}):d("span",{className:"flex h-40 w-full flex-col justify-between p-4 text-white",style:{background:`linear-gradient(135deg, ${i}, #041e3d)`},children:[d("span",{className:"font-display text-5xl font-extrabold leading-none",children:[e.day,d("span",{className:"text-lg",children:[" ",Ge[e.month-1]??""]})]}),d("span",{className:"text-sm font-bold opacity-90",children:[e.tipo," · ",e.comunidad]})]}),o("span",{className:`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${e.hidden?"bg-neutral-600":"bg-[var(--green)]"}`,children:e.hidden?"Borrador":"Publicada"}),e.featured&&o("span",{className:"absolute right-3 top-3 rounded-full bg-[var(--yellow)] px-2.5 py-1 text-[11px] font-extrabold text-black shadow",children:"★ Destacada"})]}),d("span",{className:"block p-4 pb-2",children:[d("span",{className:"flex flex-wrap gap-1.5",children:[o("span",{className:"rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white",style:{background:i},children:e.tipo}),o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:e.ambito}),e.programaUrl&&o("span",{className:"rounded-full bg-[var(--green)] px-2 py-0.5 text-[11px] font-extrabold text-white",children:"⬇ PDF"}),e.galeriaUrls.length>0&&d("span",{className:"rounded-full bg-[#0a4d8f] px-2 py-0.5 text-[11px] font-extrabold text-white",children:["\uD83D\uDCF8 ",e.galeriaUrls.length]}),t&&o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:t})]}),o("span",{className:"font-display mt-2 block text-xl font-extrabold leading-tight",children:e.name}),d("span",{className:"mt-1 block text-sm font-semibold",children:[e.municipio," · ",e.provincia]}),o("span",{className:"block text-sm text-[var(--dim)]",children:e.dateLabel})]})]}),o("div",{className:"px-4 pb-4",children:o("button",{type:"button",onClick:()=>a(e),className:"w-full rounded-full bg-[var(--accent)] px-4 py-2.5 font-display font-extrabold text-white",children:"✏️ Editar y previsualizar"})})]})}async function $i(e,a={}){let t=await fetch(`/api/panel?action=${encodeURIComponent(e)}`,{...a,headers:{accept:"application/json",...a.body?{"content-type":"application/json","x-panel-fiestas":"1"}:{},...a.headers??{}}}),n=await t.json().catch(()=>null);if(!t.ok){let i=n&&typeof n==="object"&&"error"in n?String(n.error):"No se pudo conectar con tu panel.";throw Error(i)}const block=e==="datos"?n:n?.datos;
+if(block?.solicitudes&&block.totalSolicitudes>block.solicitudes.length){
+ const all=[...block.solicitudes]
+ try{
+ for(let k=2;k<=Math.ceil(block.totalSolicitudes/100);k++){
+ const response=await fetch("/api/panel?action=pagina-solicitudes&page="+k,{cache:"no-store"})
+ if(!response.ok)throw Error()
+ const part=await response.json()
+ if(part.totalSolicitudes!==block.totalSolicitudes)throw Error()
+ all.push(...part.solicitudes)
+ }
+ if(all.length!==block.totalSolicitudes||new Set(all.map(x=>x.id)).size!==all.length)throw Error()
+ block.solicitudes=all.sort((a,b)=>b.id-a.id)
+ }catch{
+ if(n?.ok){window.alert("Cambio guardado. Actualiza la lista de solicitudes.");location.reload();return n}
+ throw Error("La lista cambió o está incompleta. Actualiza el panel.")
+ }
+}
+if(n?.ok&&n.datos===null){window.alert("Cambio guardado. Recarga el panel para actualizar la lista.");location.reload()}if(n?.datos)Fe.invalidateQueries({queryKey:["home"]});return n}function Fs(e){return{name:e.name,year:e.year,comunidad:e.comunidad,provincia:e.provincia,municipio:e.municipio,month:e.month,day:e.day,dateLabel:e.dateLabel,tipo:e.tipo,ambito:["Nacional","Regional","Municipal"].includes(e.ambito)?e.ambito:"Municipal",estadoFecha:["confirmada","prevista","pendiente"].includes(e.estadoFecha)?e.estadoFecha:"pendiente",description:e.description,highlight:e.highlight,tip:e.tip,sourceUrl:e.sourceUrl,organizer:e.organizer??"",featured:e.featured,hidden:e.hidden}}function fd(e){return{cartelUrl:e.cartelUrl,programaUrl:e.programaUrl,galeriaUrls:e.galeriaUrls}}function Gb(e){return{id:e.id,slug:e.slug,name:e.name,year:e.year,comunidad:e.comunidad,provincia:e.provincia,municipio:e.municipio,month:e.month,day:e.day,dateLabel:e.dateLabel,tipo:e.tipo,ambito:e.ambito,estadoFecha:e.estadoFecha,description:e.description,highlight:e.highlight,tip:e.tip,sourceUrl:e.sourceUrl,imageKey:e.imageKey,featured:e.featured,organizer:e.organizer,hidden:!1,ownerEdited:!0,inCatalog:!1,cartelUrl:e.cartelUrl,programaUrl:e.programaUrl,galeriaUrls:e.galeriaUrls}}
 
 function Nb({ data: e }) {
+ const [requestSearch,setSearch]=E(""),[requestFilter,setFilter]=E("todas"),[requestPage,setPage]=E(1);
+ async function importExcel(){
+ try{
+ const {openBatch}=await import("./lotes.js")
+ if(!window.ExcelJS)await new Promise((ok,fail)=>{
+ const script=document.createElement("script");script.src="/assets/exceljs.min.js";script.onload=ok;script.onerror=()=>fail(Error("No se pudo cargar Excel."));document.head.append(script)
+ })
+ openBatch(window.ExcelJS,{
+ existing:async()=>{const data=await pa();return [...data.fiestas,...data.solicitudes.map(r=>({...r,name:r.fiestaName}))]},
+ send:async items=>(await $i("importar-solicitudes",{method:"POST",body:JSON.stringify({items})})).ids,
+ done:()=>pa().catch(err=>c(err.message))
+ })
+ }catch(err){c(err.message)}
+ }
   let [a, t] = E("cargando"),
     [n, i] = E(null),
     [l, r] = E(""),
@@ -1659,6 +1691,10 @@ function Nb({ data: e }) {
   let ya = n?.fiestas ?? [],
     F = n?.solicitudes ?? [],
     ue = F.filter((j) => j.status === "pendiente"),
+    visibleRequests=F.filter(row=>(requestFilter==="todas"||row.status===requestFilter)&&
+     (!requestSearch||Qt([row.id,row.fiestaName,row.municipio,row.provincia,row.organizerName,row.contactName,row.contactEmail].join(" ")).includes(Qt(requestSearch)))),
+    pages=Math.max(1,Math.ceil(visibleRequests.length/25)),
+    currentPage=Math.min(requestPage,pages),
     _e = ya.filter(
       (j) =>
         (b === "todas" ||
@@ -1725,7 +1761,7 @@ function Nb({ data: e }) {
             "aria-pressed": y === "solicitudes",
             onClick: () => v("solicitudes"),
             className: `rounded-full px-4 py-3 font-display font-extrabold ${y === "solicitudes" ? "bg-[#0a4d8f] text-white shadow" : "border border-[var(--border)] bg-[var(--surface)]"}`,
-            children: ["\uD83D\uDCEC Solicitudes (", ue.length, ")"],
+            children: ["\uD83D\uDCEC Solicitudes (", F.length, ")"],
           }),
         ],
       }),
@@ -1903,6 +1939,16 @@ function Nb({ data: e }) {
               children:
                 "Nada se publica solo: al aprobar, la fiesta pasa a Baserow como «Publicada» con su cartel y su programa PDF.",
             }),
+            d("div",{className:"mt-4 flex flex-wrap items-center gap-3",children:[
+              o("button",{type:"button",className:"rounded-full bg-[#0a4d8f] px-4 py-3 font-bold text-white",onClick:importExcel,children:"Importar Excel"}),
+              o("button",{type:"button",className:"rounded-full border px-4 py-3",onClick:()=>pa().catch(err=>c(err.message)),children:"Actualizar solicitudes"}),
+              o("input",{"aria-label":"Buscar solicitudes",type:"search",className:"rounded-xl border bg-[var(--surface)] p-3",value:requestSearch,placeholder:"Fiesta, municipio, contacto…",onChange:ev=>{setSearch(ev.target.value);setPage(1)}}),
+              o("select",{"aria-label":"Estado de solicitudes",className:"rounded-xl border bg-[var(--surface)] p-3",value:requestFilter,onChange:ev=>{setFilter(ev.target.value);setPage(1)},children:[["todas","Todas"],["pendiente","Pendientes"],["aprobada","Aprobadas"],["rechazada","Rechazadas"]].map(([key,title])=>o("option",{value:key,children:title},key))}),
+              o("p",{role:"status",children:visibleRequests.length+" de "+F.length+" solicitudes · "+ue.length+" pendientes"}),
+              o("button",{disabled:currentPage===1,onClick:()=>setPage(currentPage-1),children:"Anterior"}),
+              o("select",{"aria-label":"Página de solicitudes",className:"rounded-xl border bg-[var(--surface)] p-2",value:currentPage,onChange:ev=>setPage(+ev.target.value),children:Array.from({length:pages},(_,i)=>o("option",{value:i+1,children:"Página "+(i+1)+" de "+pages},i))}),
+              o("button",{disabled:currentPage===pages,onClick:()=>setPage(currentPage+1),children:"Siguiente"})
+            ]}),
             F.length === 0 &&
               o("p", {
                 className:
@@ -1912,7 +1958,7 @@ function Nb({ data: e }) {
               }),
             o("div", {
               className: "mt-5 grid gap-4 lg:grid-cols-2",
-              children: F.map((j) =>
+              children: visibleRequests.slice((currentPage-1)*25,currentPage*25).map((j) =>
                 d(
                   "article",
                   {

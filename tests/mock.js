@@ -37,6 +37,12 @@ global.fetch = async (url, options = {}) => {
     files.set(name, { info, blob });
     return Response.json(info);
   }
+  if(url.includes("/batch/")){
+    const items=[];
+    for(const row of JSON.parse(options.body).items)
+      items.push(await (await global.fetch(url.replace("/batch/","/"),{method:"POST",body:JSON.stringify(row)})).json());
+    return Response.json({items});
+  }
   if (!kind) throw Error("unexpected request");
   if (process.env.TEST_SCHEMA === "906884") {
     if (table === "1407198" && !options.method)
@@ -75,7 +81,12 @@ global.fetch = async (url, options = {}) => {
       })),
     );
   const rows = tables[table];
-  if (!options.method) return Response.json({ results: rows, next: null });
+  if (!options.method) {
+    const u=new URL(url), size=Number(u.searchParams.get("size"))||100;
+    const page=Number(u.searchParams.get("page"))||1;
+    u.searchParams.set("page",page+1);
+    return Response.json({count:rows.length,results:rows.slice((page-1)*size,page*size),next:page*size<rows.length?u.href:null});
+  }
   const index = rows.findIndex((item) => item.id === Number(id));
   if (options.method === "DELETE") {
     if (index < 0) return new Response(null, { status: 404 });
