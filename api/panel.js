@@ -233,6 +233,21 @@ function httpError(status, message) {
   return error;
 }
 
+function deniedOperation(path, method = "GET", status) {
+  const id = path.match(/^\/api\/database\/(?:fields|rows)\/table\/(\d+)\//)?.[1];
+  const table = id === String(FIESTAS_TABLE_ID) ? "Fiestas"
+    : id === String(SOLICITUDES_TABLE_ID) ? "Solicitudes de publicación"
+    : "la tabla territorial" + (id ? " " + id : "");
+  const action = { GET: "leer", POST: "crear", PATCH: "actualizar", DELETE: "eliminar" }[method];
+  const operation = path.startsWith("/api/user-files/") ? "subir un archivo"
+    : path.includes("/fields/") ? "leer los campos de " + table
+    : action + " registros en " + table;
+  const token = env.preview ? "PREVIEW_BASEROW_PANEL_TOKEN" : "BASEROW_PANEL_TOKEN";
+  return "Baserow rechazó la operación de " + operation + " (" + status + "). " +
+    (status === 401 ? "Comprueba la validez y los permisos de " + token + " en Vercel."
+      : "Comprueba los permisos del token de " + token + " en Baserow.");
+}
+
 async function baserow(path, options = {}) {
   const response = await fetch(`${BASEROW_API}${path}`, {
     ...options,
@@ -249,9 +264,9 @@ async function baserow(path, options = {}) {
   if (!response.ok) {
     const detail = textValue(data?.error);
     const error = httpError(
-      response.status === 401 || response.status === 403 ? 502 : 502,
+      502,
       response.status === 401 || response.status === 403
-        ? "La clave del panel no tiene permiso para trabajar en Baserow. Revisa BASEROW_PANEL_TOKEN en Vercel."
+        ? deniedOperation(path, options.method, response.status)
         : `Baserow no aceptó el cambio${detail ? `: ${detail.slice(0, 240)}` : "."}`,
     );
     error.baserowStatus = response.status;

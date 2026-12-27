@@ -408,3 +408,22 @@ test("906884: adjuntos, copia, sustitución y retirada de programas", async (t) 
   await call("guardar-fiesta", {form: edit, quitarPrograma: true});
   assert.equal((await download(changed.fiesta.programaUrl)).code, 404);
 });
+test("El panel distingue permisos de lectura, alta, edición y archivos sin revelar datos", async t => {
+  const original = global.fetch;
+  await call("login", { password: "test-only" });
+  const { fiesta } = await call("guardar-fiesta", { form });
+  t.after(() => { global.fetch = original; });
+  for (const [operation, status, expected, body] of [
+    ["fields/table",401,/leer los campos de Fiestas/, {form}],
+    ["POST",403,/crear registros en Fiestas/, {form}],
+    ["PATCH",403,/actualizar registros en Fiestas/, {form:{...form,id:fiesta.id}}],
+    ["upload-file",403,/subir un archivo/, {form,cartel:png}],
+  ]) {
+    global.fetch = (url, opts) => url.includes(operation) || opts.method === operation
+      ? Response.json({error:"dato-privado"}, {status}) : original(url, opts);
+    const result = await call("guardar-fiesta", body, 502);
+    assert.match(result.error, expected);
+    assert.ok(result.error.includes(String(status)));
+    assert.doesNotMatch(result.error, /dato-privado|test-only/);
+  }
+});
