@@ -1,5 +1,7 @@
 const {chromium}=require('playwright')
 const assert=require("node:assert/strict")
+const out=require("fs").mkdtempSync(require("path").join(require("os").tmpdir(),"fie-ensayo-"))
+require("../scripts/build")(out,process.env,true)
 ;(async()=>{
  const b=await chromium.launch({executablePath:"/usr/bin/chromium",args:["--no-sandbox"]})
  try{
@@ -14,7 +16,7 @@ const assert=require("node:assert/strict")
  if(u.pathname==="/api/planes")return route.fulfill({json:catalog})
  if(u.pathname.startsWith("/api/"))return route.fulfill({json:{fiestas}})
  if(u.pathname!=="/"&&!u.pathname.startsWith("/assets/"))return route.abort()
- return route.fulfill({path:"dist"+(u.pathname==="/"?"/index.html":u.pathname)})
+ return route.fulfill({path:out+(u.pathname==="/"?"/index.html":u.pathname)})
  })
  await p.goto("https://local.test/")
  await p.evaluate(async items=>{
@@ -67,5 +69,5 @@ const assert=require("node:assert/strict")
  await click("redeem")
  await p.locator('[data-do="visit:0"]').waitFor()
  console.log("OK · administración, casillas, simulación, GPS, agenda, calendario, pasaporte y web móvil")
- }finally{await b.close()}
+ }finally{await b.close();require("fs").rmSync(out,{force:true,recursive:true})}
 })()

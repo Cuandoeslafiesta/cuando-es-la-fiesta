@@ -85,7 +85,7 @@ test("sesión, territorio, borrador, publicación, copia y eliminación", async 
   await call("eliminar-fiesta", { id, confirmacion: "ELIMINAR" });
   assert.equal((await call("public")).total, 0);
 });
-test("solicitud, pago, aprobación, conflicto y rechazo", async () => {
+test("solicitud, bloqueo de pago, aprobación, conflicto y rechazo", async () => {
   const data = {
     ...form,
     fiestaName: form.name,
@@ -107,8 +107,8 @@ test("solicitud, pago, aprobación, conflicto y rechazo", async () => {
   assert.equal((await call("public")).total, 0);
   await call("revisar-solicitud", { id, decision: "aprobar" }, 401);
   await call("login", { password: "test-only" });
-  await call("revisar-solicitud", { id, decision: "pagada" });
-  assert.equal(tables[2][0].Pagada, true);
+  await call("revisar-solicitud", { id, decision: "pagada" },409);
+  assert.notEqual(tables[2][0].Pagada, true);
   await call("revisar-solicitud", { id, decision: "aprobar" });
   assert.equal(mail[1].to, data.contactEmail);
   assert.equal((await call("public")).total, 1);
@@ -335,19 +335,21 @@ test("906884: alta sin fila territorial, revisión, privacidad y copia", async (
     contactEmail: "test@example.org",
     website: "https://example.org",
   };
+  await call("solicitar", data, 409);
+  data.plan="basica";
   const { id } = await call("solicitar", data, 201);
   const request = tables[2].at(-1);
   assert.equal(request.Estado.value, "Nueva");
   assert.equal(request["Fecha propuesta"], "2027-08-03");
   request["Notas internas"] += "\nAnotación manual";
-  const paid = await call("revisar-solicitud", { id, decision: "pagada" });
-  assert.equal(paid.datos.solicitudes.find((s) => s.id === id).paid, true);
+  await call("revisar-solicitud", { id, decision: "pagada" },409);
   assert.match(request["Notas internas"], /Anotación manual/);
   const saved = await call("revisar-solicitud", { id, decision: "aprobar" });
   assert.equal(request.Estado.value, "Publicada");
   assert.equal(request["Fiesta creada"][0].id, saved.fiesta.id);
   assert.equal(saved.fiesta.municipio, "Toledo");
-  assert.equal(saved.fiesta.featured, true);
+  assert.equal(saved.fiesta.featured, false);
+  await call("revisar-solicitud",{id,decision:"pagada"},409);
   const published = (await call("public")).fiestas.find(
     (f) => f.id === saved.fiesta.id,
   );

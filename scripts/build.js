@@ -1,16 +1,21 @@
 const fs = require("node:fs");
 const path = require("node:path");
-function build(out, env) {
+function build(out, env, ensayo=false) {
+  if(ensayo && (out==="dist" || env.VERCEL)) throw Error("Ensayo exclusivo de pruebas locales");
   const preview = env.VERCEL_ENV !== "production";
   const dir = path.join(out, "assets");
   fs.mkdirSync(dir, { recursive: true });
+  if(!ensayo) for (const name of ["club-web.js","club.js","account.js","geo.json","customer.js"]) fs.rmSync(path.join(dir,name),{force:true});
+  fs.copyFileSync("legal.html",path.join(out,"legal.html"));
   fs.copyFileSync("node_modules/exceljs/dist/exceljs.min.js",path.join(dir,"exceljs.min.js"));
   for (const name of fs.readdirSync("assets")) {
+    if (!ensayo && ["club-web.js","club.js","account.js","geo.json"].includes(name)) continue;
     if (/\.(js|css|jpg)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
       fs.copyFileSync(path.join("assets", name), path.join(dir, name));
   }
-  require("esbuild").buildSync({entryPoints:["src/customer.js"],bundle:true,minify:true,format:"esm",outfile:path.join(dir,"customer.js")});
+  if(ensayo) require("esbuild").buildSync({entryPoints:["src/customer.js"],bundle:true,minify:true,format:"esm",outfile:path.join(dir,"customer.js")});
   let html = fs.readFileSync("index.html", "utf8");
+  if(ensayo) html=html.replace("</head>",'<script>globalThis.__FIE_ENSAYO__=true</script><script type="module" src="/assets/club-web.js"></script></head>');
   if (preview) {
     const config = require("../api/_entorno")({ ...env, VERCEL_ENV: "preview" });
     const message = config.panel && config.password?.length >= 8

@@ -1,5 +1,7 @@
 const {chromium}=require("playwright")
 const assert=require("node:assert/strict")
+const out=require("fs").mkdtempSync(require("path").join(require("os").tmpdir(),"fie-ensayo-"))
+require("../scripts/build")(out,process.env,true)
 ;(async()=>{
  const b=await chromium.launch({executablePath:"/usr/bin/chromium",args:["--no-sandbox"]})
  try{
@@ -12,7 +14,7 @@ const assert=require("node:assert/strict")
  if(u.host!=="local.test")return route.abort()
  if(u.pathname.startsWith("/api/"))return route.fulfill({json:{fiestas:[]}})
  if(u.pathname!=="/"&&!u.pathname.startsWith("/assets/"))return route.abort()
- return route.fulfill({path:"dist"+(u.pathname==="/"?"/index.html":u.pathname)})
+ return route.fulfill({path:out+(u.pathname==="/"?"/index.html":u.pathname)})
  })
  await p.goto("https://local.test/")
  await p.getByText("Mi cuenta",{exact:true}).first().click()
@@ -68,5 +70,5 @@ const assert=require("node:assert/strict")
  await p.getByText("Plan gratuito",{exact:true}).waitFor()
  assert.deepEqual(errors,[])
  console.log("OK · SDK web, registro mínimo, OTP, recuperación, separación por usuario, guardar, recuperar, borrar y salir simulados")
- }finally{await b.close()}
+ }finally{await b.close();require("fs").rmSync(out,{force:true,recursive:true})}
 })()

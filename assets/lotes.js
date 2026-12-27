@@ -12,7 +12,7 @@ export async function template(Excel){
  s.getColumn(12).numFmt='@'
  const help=book.addWorksheet('Guía')
  help.getColumn(1).width=115
- for(const x of ['Una fiesta por fila en la hoja Fiestas','Obligatorios · Nombre, Provincia, Municipio, Fecha de inicio, Descripción (mínimo 20 caracteres), Entidad, Contacto y Correo.','Usa nombres oficiales del INE. La comunidad se completa a partir de la provincia.','Fecha de inicio · día/mes/año. Si dura varios días, indica el periodo en Fechas visibles.','Organizador · ayuntamiento (por defecto), empresa o solidario. Plan · básica (por defecto), destacada o premium.','Tipo, Fechas visibles y Web oficial son opcionales. Usa valores sin fórmulas ni imágenes.','Hasta 1.000 fiestas por archivo. Revisa antes de confirmar.','Ejemplo · Feria de verano | Jaén | Aldeaquemada | 15/08/2027 | Música y actividades en la plaza mayor.']) help.addRow([x])
+ for(const x of ['Una fiesta por fila en la hoja Fiestas','Obligatorios · Nombre, Provincia, Municipio, Fecha de inicio, Descripción (mínimo 20 caracteres), Entidad y Correo.','Usa nombres oficiales del INE. La comunidad se completa a partir de la provincia.','Fecha de inicio · día/mes/año. Si dura varios días, indica el periodo en Fechas visibles.','Organizador · ayuntamiento (por defecto), empresa o solidario. Plan · básica gratuita. Deja en blanco la columna Plan.','Tipo, Fechas visibles y Web oficial son opcionales. Usa valores sin fórmulas ni imágenes.','Hasta 1.000 fiestas por archivo. Revisa antes de confirmar.','Ejemplo · Feria de verano | Jaén | Aldeaquemada | 15/08/2027 | Música y actividades en la plaza mayor.']) help.addRow([x])
  for(const sheet of [s,help]){const r=sheet.getRow(1);r.height=30;r.eachCell(c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF002046'}};c.alignment={vertical:'middle'}})}
  return book.xlsx.writeBuffer()
 }
@@ -70,8 +70,8 @@ export async function review(Excel,file,ine,existing,max){
  const key=[name,provincia,municipio,year].map(norm).join('|')
  if(seen.has(key)||(byName.get(norm(name))||[]).some(f=>norm(f.name)===norm(name)&&norm(f.municipio)===norm(municipio)&&(!f.provincia||norm(f.provincia)===norm(provincia))&&(!f.year||+f.year===year)))throw Error('Posible duplicado')
  const organizerType=norm(org)||'ayuntamiento',tariff=norm(plan)||'basica'
- if(!['ayuntamiento','solidario','empresa'].includes(organizerType)||!['basica','destacada','premium'].includes(tariff))throw Error('Revisa organizador y plan')
- if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)||email.length>254||entity.length<2||entity.length>160||person.length<2||person.length>120||phone.length>30)throw Error('Revisa entidad, contacto, correo y teléfono')
+ if(!['ayuntamiento','solidario','empresa'].includes(organizerType)||tariff!=='basica')throw Error('Revisa organizador y plan')
+ if(!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)||email.length>254||entity.length<2||entity.length>160||person.length===1||person.length>120||phone.length>30)throw Error('Revisa entidad, contacto, correo y teléfono')
  r.contact={organizerName:entity,contactName:person,contactEmail:email,contactPhone:phone,organizerType,plan:tariff}
  seen.add(key);r.key=key;r.form={name,provincia,municipio,comunidad,day,month,year,description,tipo,dateLabel:label||[day,month,year].join('/'),sourceUrl:url,hidden:true,ambito:'Municipal'}
  r.label=name+' · '+municipio+' ('+provincia+') · '+r.form.dateLabel

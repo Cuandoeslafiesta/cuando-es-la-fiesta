@@ -114,7 +114,11 @@ test("metadatos de tipos, enlaces y opciones insuficientes", () => {
   );
 });
 test("la salida pública contiene solo HTML y recursos estáticos", () => {
-  assert.deepEqual(fs.readdirSync("dist").sort(), ["assets", "index.html"]);
+  assert.deepEqual(fs.readdirSync("dist").sort(), ["assets", "index.html","legal.html"]);
+  const legal=fs.readFileSync("dist/legal.html","utf8");
+  assert.match(legal,/Heaclef Diaz/);
+  assert.match(legal,/No se solicitan transferencias/);
+  for(const file of ["club-web.js","club.js","account.js","customer.js"])assert.equal(fs.existsSync("dist/assets/"+file),false);
   const html = fs.readFileSync("dist/index.html", "utf8");
   assert.match(html, /noindex/);
   for (const [, file] of html.matchAll(/(?:src|href)="\.\/(assets\/[^"]+)"/g))
@@ -284,4 +288,14 @@ test("El aviso de demostración se limita al entorno sin panel y oculta las clav
   assert.doesNotMatch(html(),/private-example|private-token/);
   build(dir,{VERCEL_ENV:"production"});
   assert.equal(html(),fs.readFileSync("index.html","utf8"));
+});
+test("la fase libre no caduca ni permite anotar transferencias",()=>{
+  const etapa=require("../api/_etapa");
+  assert.equal(etapa.suscripciones,false);
+  for(const plan of ["basica","destacada","premium"]){
+    for(const status of ["pendiente","rechazada","aprobada"]){
+      assert.equal(etapa.permiteCobro({status,plan}),false);
+      assert.equal(etapa.registroManualValido({status,plan}),status==="aprobada"&&plan!=="basica");
+    }
+  }
 });

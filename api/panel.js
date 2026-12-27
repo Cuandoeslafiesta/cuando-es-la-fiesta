@@ -536,6 +536,8 @@ async function solicitar(req, res) {
 }
 
 async function requestPayload(body, schema) {
+  if(!require("./_etapa").transferencias && body.plan!=="basica")
+    throw httpError(409,"Solo está disponible la publicación básica gratuita. Actualiza el formulario.");
   function leer(key, max, min=1) {
     const value = typeof body[key] === "string" ? body[key].trim() : "";
     if (value.length < min || value.length > max) throw httpError(400,"Revisa el campo " + key);
@@ -838,6 +840,7 @@ async function loadDatos() {
   return {
     fiestas: fiestasRows.map(normalizeFiesta).filter(f=>f.name).sort((a,b)=>a.name.localeCompare(b.name,"es")),
     ...first,
+    transferencias:require("./_etapa").transferencias,
     solicitudes:first.solicitudes.sort((a,b)=>b.id-a.id)
   };
 }
@@ -893,6 +896,9 @@ async function revisarSolicitud(body) {
     throw httpError(409,"Esta solicitud ya fue revisada.");
 
   if (decision === "pagada" || decision === "no-pagada") {
+    if(!require("./_etapa").permiteCobro(solicitud))
+      throw httpError(409,"Transferencias desactivadas o propuesta sin aprobar.");
+    if(body.confirmacion!=="REGISTRO MANUAL") throw httpError(400,"Confirma el registro de la transferencia.");
     const paidField = findField(fieldsMap, ["pagada", "pagado", "pago"]);
     if(!paidField && fieldsMap.has("notas internas")){
       const notes=compat.unpack(row["Notas internas"]);
@@ -937,7 +943,7 @@ async function revisarSolicitud(body) {
     tip: "Confirma horarios en el programa oficial del organizador.",
     sourceUrl: solicitud.website,
     organizer: solicitud.organizerName,
-    featured: norm(solicitud.plan) !== "basica",
+    featured: require("./_etapa").transferencias && norm(solicitud.plan) !== "basica",
     hidden: false,
     year: solicitud.year,
   });

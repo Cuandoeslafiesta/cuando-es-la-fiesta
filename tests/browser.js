@@ -71,7 +71,7 @@ if (demo) {
       const nav = page.getByRole("navigation", {name:"Secciones"});
       await nav.waitFor();
       assert.deepEqual(await nav.getByRole("button").allTextContents(),
-        ["Explorar", "Por meses", "Publica tu fiesta", "★ Premium", "Mi cuenta"]);
+        ["Explorar", "Por meses", "Publica tu fiesta", "Aviso legal y privacidad"]);
     };
     if (demo) {
       await page.goto("https://local.test/#explorar");
@@ -93,6 +93,8 @@ if (demo) {
     }
     await page.goto("https://local.test/#publicar");
     await checkNav();
+    assert.equal(await page.getByText(/Elige plan|Mi cuenta|★ Premium|[0-9] €|[0-9]€/).count(),0)
+    assert.equal(await page.locator('a[href="/legal.html#publicar"]').count(),1)
     const fill = async (values) => {
       for (const [name, value] of Object.entries(values))
         await page.locator('[name="' + name + '"]').fill(value);
