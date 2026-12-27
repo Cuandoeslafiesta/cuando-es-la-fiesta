@@ -1859,6 +1859,17 @@ function Nb({ data: e }) {
                   },
                   children: "↻ Actualizar",
                 }),
+                o("button", {
+                  type: "button",
+                  className: "rounded-full bg-[#7c2d12] px-4 py-3 font-bold text-white",
+                  onClick: async () => {
+                    try {
+                      const r = await $i("listar-sin-portada-temporal", { method: "POST", body: JSON.stringify({}) });
+                      f(`SIN PORTADA: ${r.sinPortada} DE ${r.total}. ` + r.fiestas.map((x) => `${x.id} · ${x.name} · ${x.municipio} · ${x.hasPublishedVersion ? "PUBLICADA" : "BORRADOR"}`).join(" | "));
+                    } catch (j) { c(j instanceof Error ? j.message : "No se pudo listar."); }
+                  },
+                  children: "🔎 Listar sin portada",
+                }),
               ],
             }),
             d(jv, {
