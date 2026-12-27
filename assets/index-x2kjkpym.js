@@ -1859,6 +1859,24 @@ function Nb({ data: e }) {
                   },
                   children: "↻ Actualizar",
                 }),
+                o("button", {
+                  type: "button",
+                  className:
+                    "rounded-full bg-[#b45309] px-4 py-3 font-bold text-white",
+                  onClick: async () => {
+                    try {
+                      const r = await $i("importar-candidatas-2027", {
+                        method: "POST",
+                        body: JSON.stringify({}),
+                      });
+                      await pa();
+                      f(`Importación terminada: ${r.created.length} creadas en borrador, ${r.skipped.length} saltadas, ${r.errors.length} errores.`);
+                    } catch (j) {
+                      c(j instanceof Error ? j.message : "No se pudo importar.");
+                    }
+                  },
+                  children: "⬆ Importar 40 candidatas en borrador",
+                }),
               ],
             }),
             d(jv, {
