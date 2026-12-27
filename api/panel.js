@@ -1424,7 +1424,10 @@ async function adjuntarPortadaIdTemporal(body, req) {
   const nota = "Imagen de portada ilustrativa, creada a partir de los elementos reales de la fiesta; no es una fotografía de una edición concreta.";
   const tip = fiesta.tip.includes(nota) ? fiesta.tip : `${fiesta.tip} ${nota}`.trim();
   return guardarFiesta({
-    form: { ...fiesta, fechaFin: fiesta.fechaFin || fiesta.fechaInicio, organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
+    form: { ...fiesta,
+      fechaInicio: fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
+      fechaFin: fiesta.fechaFin || fiesta.fechaInicio || `${fiesta.year || 2027}-${String(fiesta.month).padStart(2, "0")}-${String(fiesta.day).padStart(2, "0")}`,
+      organizer: fiesta.organizer || "", hidden: !fiesta.hasPublishedVersion, tip },
     cartel: body.cartel,
     modo: "borrador",
   }, req, "borrador", { skipRefresh: true });
