@@ -19,6 +19,7 @@ const assert=require("node:assert/strict")
  const action=name=>p.locator('[data-action="'+name+'"]').click()
  await action("signup")
  assert.equal(await p.locator("dialog form input").count(),2)
+ assert.match(await p.locator("dialog details").textContent(),/Heaclef Diaz, Olías del Rey, Toledo/)
  await action("close")
  await p.evaluate(async()=>{
  const {account,memory}=await import("/assets/account.js")

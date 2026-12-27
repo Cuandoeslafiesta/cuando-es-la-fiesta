@@ -628,7 +628,7 @@ function jb({ data: e, onDone: a }) {
               }),
             ],
           }),
-          o("p",{className:"mt-4 text-sm",children:"¿Cuándo es la fiesta de…? usa tu correo para tramitar y responder a la solicitud con Baserow y Gmail. El contacto no se publica. No adjuntes información privada. Derechos y supresión en cuandoeslafiestade@gmail.com."}),
+          o("p",{className:"mt-4 text-sm",children:"Responsable del tratamiento: Heaclef Diaz, Olías del Rey, Toledo, España. ¿Cuándo es la fiesta de…? usa tu correo para tramitar y responder a la solicitud con Baserow y Gmail. El contacto no se publica. No adjuntes información privada. Derechos y supresión en cuandoeslafiestade@gmail.com."}),
           o("button",{type:"button",className:"underline",onClick:()=>window.openFiestaAccount(),children:"Privacidad y derechos en Mi cuenta"}),
           c &&
             o("p", {
