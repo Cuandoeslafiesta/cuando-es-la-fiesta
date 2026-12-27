@@ -1086,7 +1086,8 @@ function Nb({ data: e }) {
     [H, M] = E(Jl),
     [U, g] = E(null),
     [Q, V] = E(null),
-    W = (j, ve) => h((de) => ({ ...de, [j]: ve })),
+    [aprobacionFicha, setAprobacionFicha] = E(null),
+    W = (j, ve) => { setAprobacionFicha(null); h((de) => ({ ...de, [j]: ve })); },
     [limit, show] = E(60),
     [busy, lock] = E(false),
     action = async (item, op) => {
@@ -1182,19 +1183,31 @@ function Nb({ data: e }) {
       },
       onError: () => c("No se pudo cerrar la sesión."),
     }),
+    prepararFicha = async () => ({
+      form: { ...m, id: p ?? void 0, year: m.year || e.year },
+      cartel: q.cartel ? await Mt(q.cartel) : null,
+      programa: q.programa ? await Mt(q.programa) : null,
+      galeria: await Promise.all(q.galeria.map(Mt)),
+      quitarCartel: q.quitarCartel,
+      quitarPrograma: q.quitarPrograma,
+      quitarGaleria: q.quitarGaleria,
+    }),
+    aprobada = aprobacionFicha && aprobacionFicha.form === m && aprobacionFicha.media === q && aprobacionFicha.id === p,
+    aprobarFicha = async () => {
+      lock(true);
+      try {
+        const payload = await prepararFicha();
+        const result = await $i("aprobar-ficha", {method:"POST",body:JSON.stringify(payload)});
+        setAprobacionFicha({form:m,media:q,id:p,token:result.aprobacion});
+        c(""); f("Ficha aprobada para publicación.");
+      } catch(err) { c(err.message || "No se pudo aprobar la ficha."); }
+      finally { lock(false); }
+    },
     Ne = Me({
       mutationFn: async () =>
         $i("guardar-fiesta", {
           method: "POST",
-          body: JSON.stringify({
-            form: { ...m, id: p ?? void 0, year: m.year || e.year },
-            cartel: q.cartel ? await Mt(q.cartel) : null,
-            programa: q.programa ? await Mt(q.programa) : null,
-            galeria: await Promise.all(q.galeria.map(Mt)),
-            quitarCartel: q.quitarCartel,
-            quitarPrograma: q.quitarPrograma,
-            quitarGaleria: q.quitarGaleria,
-          }),
+          body: JSON.stringify({...await prepararFicha(), aprobacion: aprobada ? aprobacionFicha.token : undefined}),
         }),
       onSuccess: (j) => {
         (i(j.datos),
@@ -1287,6 +1300,7 @@ function Nb({ data: e }) {
         );
         return;
       }
+      if (!m.hidden && !aprobada) { c("Aprueba la ficha antes de publicar."); return; }
       Ne.mutate();
     };
   if (a === "cargando")
@@ -1758,8 +1772,16 @@ function Nb({ data: e }) {
               titulo: p ? `Modificando: ${m.name || "fiesta"}` : "Fiesta nueva",
               children: [
                 o("button", {
+                  type:"button",
+                  disabled:busy || Ne.isPending || m.hidden,
+                  onClick: aprobada ? () => setAprobacionFicha(null) : aprobarFicha,
+                  className:"rounded-full bg-[var(--surface2)] px-5 py-3.5 font-bold disabled:opacity-60",
+                  children:aprobada ? "Retirar aprobación" : "Aprobar ficha",
+                }),
+                o("p",{className:"text-sm font-bold",children:aprobada ? "Ficha aprobada" : "Pendiente de aprobación. Para publicar, selecciona visible y aprueba la ficha."}),
+                o("button", {
                   type: "submit",
-                  disabled: busy || Ne.isPending,
+                  disabled: busy || Ne.isPending || (!m.hidden && !aprobada),
                   className:
                     "rounded-full bg-[var(--green)] px-7 py-3.5 font-display text-lg font-extrabold text-white shadow disabled:opacity-60",
                   children: Ne.isPending
