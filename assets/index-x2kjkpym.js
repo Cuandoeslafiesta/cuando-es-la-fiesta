@@ -1876,7 +1876,7 @@ function Nb({ data: e }) {
                   onClick: async (ev) => {
                     const btn = ev.currentTarget; btn.disabled = true;
                     try {
-                      const ids176 = [53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63];
+                      const ids176 = [64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74];
                       for (let i = 0; i < ids176.length; i++) {
                         btn.textContent = `Adjuntando ${i + 1}/${ids176.length}…`;
                         const blob = await (await fetch(`/assets/portada176-${ids176[i]}.jpg`)).blob();
