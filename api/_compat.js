@@ -3,7 +3,7 @@
 const marker = "[FIE.004] ";
 function unpack(text) {
   const raw = typeof text === "string" ? text : "";
-  const lines = raw.split("\n");
+  const lines = raw.split("\n").filter((line) => !line.startsWith("[FIE.005] "));
   const index = lines.findLastIndex((line) => line.startsWith(marker));
   if (index >= 0) {
     try {
@@ -14,7 +14,7 @@ function unpack(text) {
       }
     } catch {}
   }
-  return { text: raw, data: {} };
+  return { text: lines.join("\n"), data: {} };
 }
 function pack(text, data) {
   return (text ? text + "\n" : "") + marker + JSON.stringify(data);
@@ -50,7 +50,7 @@ function requestData(row) {
 }
 function publicData(row) {
   const { text, data } = unpack(row.Consejo);
-  if (data.format !== "fiesta") return row;
+  if (data.format !== "fiesta") return text === row.Consejo ? row : { ...row, Consejo: text };
   const out = { ...row, Consejo: text };
   for (const k of [
     "Comunidad",

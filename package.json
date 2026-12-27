@@ -11,7 +11,8 @@
     "test:smtp": "node --test tests/smtp.test.js",
     "gmail": "node scripts/gmail.js",
     "club": "node scripts/build.js && node tests/club.js",
-    "account": "node scripts/build.js && node tests/account.js"
+    "account": "node scripts/build.js && node tests/account.js",
+    "schema:fie005": "node scripts/esquema-fie005.js"
   },
   "dependencies": {
     "@base44/sdk": "^0.8.71",

@@ -1037,7 +1037,7 @@ function jv({
     ],
   });
 }
-function pd({fiesta:e,onEdit:a,origen:t}){let n=e.cartelUrl??(e.imageKey?Zs[e.imageKey]:void 0),i=vi[e.tipo]??"#c1272d";return d("article",{className:"overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-sm",children:[d("button",{type:"button",onClick:()=>a(e),className:"block w-full text-left","aria-label":`Editar y previsualizar ${e.name}`,children:[d("span",{className:"relative block",children:[n?o("img",{src:n,alt:`${e.name} en ${e.municipio}`,className:"h-40 w-full object-cover",loading:"lazy"}):d("span",{className:"flex h-40 w-full flex-col justify-between p-4 text-white",style:{background:`linear-gradient(135deg, ${i}, #041e3d)`},children:[d("span",{className:"font-display text-5xl font-extrabold leading-none",children:[e.day,d("span",{className:"text-lg",children:[" ",Ge[e.month-1]??""]})]}),d("span",{className:"text-sm font-bold opacity-90",children:[e.tipo," · ",e.comunidad]})]}),o("span",{className:`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${e.hidden?"bg-neutral-600":"bg-[var(--green)]"}`,children:e.hidden?"Borrador":"Publicada"}),e.featured&&o("span",{className:"absolute right-3 top-3 rounded-full bg-[var(--yellow)] px-2.5 py-1 text-[11px] font-extrabold text-black shadow",children:"★ Destacada"})]}),d("span",{className:"block p-4 pb-2",children:[d("span",{className:"flex flex-wrap gap-1.5",children:[o("span",{className:"rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white",style:{background:i},children:e.tipo}),o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:e.ambito}),e.programaUrl&&o("span",{className:"rounded-full bg-[var(--green)] px-2 py-0.5 text-[11px] font-extrabold text-white",children:"⬇ PDF"}),e.galeriaUrls.length>0&&d("span",{className:"rounded-full bg-[#0a4d8f] px-2 py-0.5 text-[11px] font-extrabold text-white",children:["\uD83D\uDCF8 ",e.galeriaUrls.length]}),t&&o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:t})]}),o("span",{className:"font-display mt-2 block text-xl font-extrabold leading-tight",children:e.name}),d("span",{className:"mt-1 block text-sm font-semibold",children:[e.municipio," · ",e.provincia]}),o("span",{className:"block text-sm text-[var(--dim)]",children:e.dateLabel})]})]}),o("div",{className:"px-4 pb-4",children:o("button",{type:"button",onClick:()=>a(e),className:"w-full rounded-full bg-[var(--accent)] px-4 py-2.5 font-display font-extrabold text-white",children:"✏️ Editar y previsualizar"})})]})}async function $i(e,a={}){let t=await fetch(`/api/panel?action=${encodeURIComponent(e)}`,{...a,headers:{accept:"application/json",...a.body?{"content-type":"application/json","x-panel-fiestas":"1"}:{},...a.headers??{}}}),n=await t.json().catch(()=>null);if(!t.ok){let i=n&&typeof n==="object"&&"error"in n?String(n.error):"No se pudo conectar con tu panel.";throw Error(i)}const block=e==="datos"?n:n?.datos;
+function pd({fiesta:e,onEdit:a,origen:t}){let n=e.cartelUrl??(e.imageKey?Zs[e.imageKey]:void 0),i=vi[e.tipo]??"#c1272d";return d("article",{className:"overflow-hidden rounded-[1.75rem] border border-[var(--border)] bg-[var(--surface)] shadow-sm",children:[d("button",{type:"button",onClick:()=>a(e),className:"block w-full text-left","aria-label":`Editar y previsualizar ${e.name}`,children:[d("span",{className:"relative block",children:[n?o("img",{src:n,alt:`${e.name} en ${e.municipio}`,className:"h-40 w-full object-cover",loading:"lazy"}):d("span",{className:"flex h-40 w-full flex-col justify-between p-4 text-white",style:{background:`linear-gradient(135deg, ${i}, #041e3d)`},children:[d("span",{className:"font-display text-5xl font-extrabold leading-none",children:[e.day,d("span",{className:"text-lg",children:[" ",Ge[e.month-1]??""]})]}),d("span",{className:"text-sm font-bold opacity-90",children:[e.tipo," · ",e.comunidad]})]}),o("span",{className:`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-extrabold text-white shadow ${e.pendingApproval?"bg-[#b45309]":e.hidden?"bg-neutral-600":"bg-[var(--green)]"}`,children:e.pendingApproval?(e.hasPublishedVersion?"Publicada · revisión pendiente":"Pendiente de aprobación"):e.hidden?"Borrador aprobado":"Publicada"}),e.featured&&o("span",{className:"absolute right-3 top-3 rounded-full bg-[var(--yellow)] px-2.5 py-1 text-[11px] font-extrabold text-black shadow",children:"★ Destacada"})]}),d("span",{className:"block p-4 pb-2",children:[d("span",{className:"flex flex-wrap gap-1.5",children:[o("span",{className:"rounded-full px-2 py-0.5 text-[11px] font-extrabold text-white",style:{background:i},children:e.tipo}),o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:e.ambito}),e.programaUrl&&o("span",{className:"rounded-full bg-[var(--green)] px-2 py-0.5 text-[11px] font-extrabold text-white",children:"⬇ PDF"}),e.galeriaUrls.length>0&&d("span",{className:"rounded-full bg-[#0a4d8f] px-2 py-0.5 text-[11px] font-extrabold text-white",children:["\uD83D\uDCF8 ",e.galeriaUrls.length]}),t&&o("span",{className:"rounded-full bg-[var(--surface2)] px-2 py-0.5 text-[11px] font-extrabold",children:t})]}),o("span",{className:"font-display mt-2 block text-xl font-extrabold leading-tight",children:e.name}),d("span",{className:"mt-1 block text-sm font-semibold",children:[e.municipio," · ",e.provincia]}),o("span",{className:"block text-sm text-[var(--dim)]",children:e.dateLabel})]})]}),o("div",{className:"px-4 pb-4",children:o("button",{type:"button",onClick:()=>a(e),className:"w-full rounded-full bg-[var(--accent)] px-4 py-2.5 font-display font-extrabold text-white",children:"✏️ Editar y previsualizar"})})]})}async function $i(e,a={}){let t=await fetch(`/api/panel?action=${encodeURIComponent(e)}`,{...a,headers:{accept:"application/json",...a.body?{"content-type":"application/json","x-panel-fiestas":"1"}:{},...a.headers??{}}}),n=await t.json().catch(()=>null);if(!t.ok){let i=n&&typeof n==="object"&&"error"in n?String(n.error):"No se pudo conectar con tu panel.";throw Error(i)}const block=e==="datos"?n:n?.datos;
 if(block?.solicitudes&&block.totalSolicitudes>block.solicitudes.length){
  const all=[...block.solicitudes]
  try{
@@ -1087,7 +1087,8 @@ function Nb({ data: e }) {
     [U, g] = E(null),
     [Q, V] = E(null),
     [aprobacionFicha, setAprobacionFicha] = E(null),
-    W = (j, ve) => { setAprobacionFicha(null); h((de) => ({ ...de, [j]: ve })); },
+    W = (j, ve) => { if (j !== "hidden") setAprobacionFicha((prev) => prev ? { ...prev, status: "pendiente", pendingApproval: true, dirty: true } : prev); h((de) => ({ ...de, [j]: ve })); },
+    setMediaFicha = (next) => { setAprobacionFicha((prev) => prev ? { ...prev, status: "pendiente", pendingApproval: true, dirty: true } : prev); G(next); },
     [limit, show] = E(60),
     [busy, lock] = E(false),
     action = async (item, op) => {
@@ -1192,35 +1193,60 @@ function Nb({ data: e }) {
       quitarPrograma: q.quitarPrograma,
       quitarGaleria: q.quitarGaleria,
     }),
-    aprobada = aprobacionFicha && aprobacionFicha.form === m && aprobacionFicha.media === q && aprobacionFicha.id === p,
+    aprobada = Boolean(aprobacionFicha && !aprobacionFicha.dirty && aprobacionFicha.status === "aprobada" && aprobacionFicha.id === p),
+    aplicarFiestaGuardada = (result) => {
+      if (result.datos) i(result.datos);
+      I(result.fiesta.id);
+      h({ ...Fs(result.fiesta), hidden: m.hidden });
+      M(fd(result.fiesta));
+      G(Da);
+      setAprobacionFicha({
+        id: result.fiesta.id,
+        status: result.fiesta.approvalStatus,
+        pendingApproval: result.fiesta.pendingApproval,
+        approvedAt: result.fiesta.approvedAt,
+        approvedBy: result.fiesta.approvedBy,
+        hasPublishedVersion: result.fiesta.hasPublishedVersion,
+        history: result.fiesta.history || [],
+        dirty: false,
+      });
+    },
     aprobarFicha = async () => {
       lock(true);
       try {
         const payload = await prepararFicha();
         const result = await $i("aprobar-ficha", {method:"POST",body:JSON.stringify(payload)});
-        setAprobacionFicha({form:m,media:q,id:p,token:result.aprobacion});
-        c(""); f("Ficha aprobada para publicación.");
+        aplicarFiestaGuardada(result);
+        c(""); f("Ficha aprobada y registrada en Baserow. Ya puedes guardarla y publicarla.");
       } catch(err) { c(err.message || "No se pudo aprobar la ficha."); }
       finally { lock(false); }
     },
+    retirarAprobacion = async () => {
+      lock(true);
+      try {
+        const payload = await prepararFicha();
+        const result = await $i("retirar-aprobacion", {method:"POST",body:JSON.stringify(payload)});
+        aplicarFiestaGuardada(result);
+        c(""); f(result.fiesta.hasPublishedVersion ? "Aprobación retirada. La última versión publicada sigue visible mientras revisas los cambios." : "Aprobación retirada y registrada en Baserow.");
+      } catch(err) { c(err.message || "No se pudo retirar la aprobación."); }
+      finally { lock(false); }
+    },
     Ne = Me({
-      mutationFn: async () =>
+      mutationFn: async (modo) =>
         $i("guardar-fiesta", {
           method: "POST",
-          body: JSON.stringify({...await prepararFicha(), aprobacion: aprobada ? aprobacionFicha.token : undefined}),
+          body: JSON.stringify({...await prepararFicha(), modo}),
         }),
-      onSuccess: (j) => {
-        (i(j.datos),
-          I(j.fiesta.id),
-          h(Fs(j.fiesta)),
-          M(fd(j.fiesta)),
-          G(Da),
-          c(""),
-          f(
-            j.fiesta.hidden
-              ? `«${j.fiesta.name}» guardada como borrador en Baserow.`
-              : `«${j.fiesta.name}» guardada y publicada. Ya se ve en tu web.`,
-          ));
+      onSuccess: (j, modo) => {
+        aplicarFiestaGuardada(j);
+        c("");
+        f(
+          modo === "publicar"
+            ? `«${j.fiesta.name}» guardada y publicada. Ya se ve en tu web.`
+            : j.fiesta.hasPublishedVersion && !j.fiesta.hidden
+              ? `«${j.fiesta.name}» guardada como revisión pendiente. La última versión publicada sigue visible.`
+              : `«${j.fiesta.name}» guardada como borrador en Baserow.`,
+        );
       },
       onError: (j) =>
         c(j instanceof Error ? j.message : "No se pudo guardar en Baserow."),
@@ -1234,7 +1260,7 @@ function Nb({ data: e }) {
           c(""),
           f(
             (ve.decision === "aprobar"
-              ? "Solicitud aprobada y publicada."
+              ? "Solicitud aprobada. Se creó una ficha en borrador pendiente de aprobación interna."
               : ve.decision === "rechazar"
                 ? "Solicitud rechazada."
                 : "Pago actualizado.") +
@@ -1255,10 +1281,15 @@ function Nb({ data: e }) {
         60,
       ),
     Ft = (j) => {
-      (I(j.id), h(Fs(j)), M(fd(j)), G(Da), c(""), et());
+      (I(j.id), h(Fs(j)), M(fd(j)), G(Da), setAprobacionFicha({
+        id: j.id, status: j.approvalStatus || "pendiente",
+        pendingApproval: j.pendingApproval !== false && j.approvalStatus !== "aprobada",
+        approvedAt: j.approvedAt, approvedBy: j.approvedBy,
+        hasPublishedVersion: j.hasPublishedVersion, history: j.history || [], dirty: false,
+      }), c(""), et());
     },
     Ii = () => {
-      (I(null), h({ ...Vs, hidden: !0 }), M(Jl), G(Da), c(""), et());
+      (I(null), h({ ...Vs, hidden: !0 }), M(Jl), G(Da), setAprobacionFicha(null), c(""), et());
     },
     ks = (j) => {
       if ((j.preventDefault(), m.name.trim().length < 3)) {
@@ -1300,8 +1331,9 @@ function Nb({ data: e }) {
         );
         return;
       }
-      if (!m.hidden && !aprobada) { c("Aprueba la ficha antes de publicar."); return; }
-      Ne.mutate();
+      const modo = j.nativeEvent?.submitter?.value || (m.hidden ? "borrador" : "publicar");
+      if (modo === "publicar" && !aprobada) { c("Aprueba la ficha antes de publicar."); return; }
+      Ne.mutate(modo);
     };
   if (a === "cargando")
     return d("section", {
@@ -1655,6 +1687,8 @@ function Nb({ data: e }) {
       (j) =>
         (b === "todas" ||
           (b === "publicadas" && !j.hidden) ||
+          (b === "pendientes-aprobacion" && j.pendingApproval) ||
+          (b === "aprobadas" && j.approvalStatus === "aprobada" && !j.pendingApproval) ||
           (b === "borradores" && j.hidden) ||
           (b === "destacadas" && j.featured) ||
           (b === "pdf" && j.programaUrl)) &&
@@ -1673,7 +1707,7 @@ function Nb({ data: e }) {
         stats: [
           [`${ya.length}`, "Fiestas en Baserow", "#0a4d8f"],
           [`${ya.filter((j) => !j.hidden).length}`, "Publicadas", "#1e7a5a"],
-          [`${ya.filter((j) => j.hidden).length}`, "Borradores", "#7c2d8e"],
+          [`${ya.filter((j) => j.pendingApproval).length}`, "Pendientes de aprobación", "#b45309"],
           [`${ue.length}`, "Solicitudes pendientes", "#c1272d"],
         ],
         children: o("button", {
@@ -1764,31 +1798,54 @@ function Nb({ data: e }) {
               form: m,
               set: W,
               media: q,
-              setMedia: G,
+              setMedia: setMediaFicha,
               existing: H,
               onSubmit: ks,
               error: s,
               webPublica: !0,
               titulo: p ? `Modificando: ${m.name || "fiesta"}` : "Fiesta nueva",
               children: [
+                o("div", {
+                  className: `w-full rounded-3xl border-2 p-4 ${aprobada ? "border-[var(--green)] bg-[#e9f7f0] text-[#14532d] dark:bg-[#123528] dark:text-[#a7f3c7]" : "border-[#b45309] bg-[#fff7ed] text-[#7c2d12] dark:bg-[#431407] dark:text-[#fed7aa]"}`,
+                  children: [
+                    o("p", { className: "font-display text-xl font-extrabold", children: aprobada ? "✓ Ficha aprobada" : aprobacionFicha?.status === "retirada" && !aprobacionFicha?.dirty ? "Aprobación retirada" : "⏳ Pendiente de aprobación" }),
+                    o("p", { className: "mt-1 text-sm font-semibold", children: aprobada
+                      ? `Aprobada por ${aprobacionFicha.approvedBy || "Heaclef Díaz"}${aprobacionFicha.approvedAt ? " · " + new Date(aprobacionFicha.approvedAt).toLocaleString("es-ES") : " · publicación anterior a FIE.005"}.`
+                      : aprobacionFicha?.hasPublishedVersion
+                        ? "Puedes guardar el borrador sin aprobación. La última versión publicada seguirá visible hasta que apruebes y publiques los cambios."
+                        : "Puedes guardar el borrador sin aprobación. «Guardar y publicar» se desbloquea al aprobar la ficha." }),
+                    aprobacionFicha?.history?.length > 0 && d("details", {
+                      className: "mt-3 text-sm",
+                      children: [
+                        o("summary", { className: "cursor-pointer font-extrabold", children: `Historial de cambios (${aprobacionFicha.history.length})` }),
+                        o("ul", { className: "mt-2 list-disc space-y-1 pl-5", children: [...aprobacionFicha.history].reverse().slice(0, 12).map((item, index) =>
+                          o("li", { children: `${new Date(item.at).toLocaleString("es-ES")} · ${item.by || ""} · ${item.action}${item.details ? " · " + item.details : ""}` }, index)) }),
+                      ],
+                    }),
+                  ],
+                }),
                 o("button", {
                   type:"button",
-                  disabled:busy || Ne.isPending || m.hidden,
-                  onClick: aprobada ? () => setAprobacionFicha(null) : aprobarFicha,
+                  disabled:busy || Ne.isPending,
+                  onClick: aprobada ? retirarAprobacion : aprobarFicha,
                   className:"rounded-full bg-[var(--surface2)] px-5 py-3.5 font-bold disabled:opacity-60",
                   children:aprobada ? "Retirar aprobación" : "Aprobar ficha",
                 }),
-                o("p",{className:"text-sm font-bold",children:aprobada ? "Ficha aprobada" : "Pendiente de aprobación. Para publicar, selecciona visible y aprueba la ficha."}),
                 o("button", {
                   type: "submit",
-                  disabled: busy || Ne.isPending || (!m.hidden && !aprobada),
+                  value: "borrador",
+                  disabled: busy || Ne.isPending,
+                  className:
+                    "rounded-full bg-[var(--surface2)] px-6 py-3.5 font-display text-lg font-extrabold shadow disabled:opacity-60",
+                  children: Ne.isPending ? "Guardando en Baserow…" : "Guardar borrador",
+                }),
+                o("button", {
+                  type: "submit",
+                  value: "publicar",
+                  disabled: busy || Ne.isPending || m.hidden || !aprobada,
                   className:
                     "rounded-full bg-[var(--green)] px-7 py-3.5 font-display text-lg font-extrabold text-white shadow disabled:opacity-60",
-                  children: Ne.isPending
-                    ? "Guardando en Baserow…"
-                    : m.hidden
-                      ? "Guardar borrador"
-                      : "Guardar y publicar",
+                  children: Ne.isPending ? "Guardando en Baserow…" : "Guardar y publicar",
                 }),
                 p &&
                   o("button", {
@@ -1828,9 +1885,11 @@ function Nb({ data: e }) {
                 o("div", {
                   className: "mt-3 flex flex-wrap gap-2",
                   children: [
-                    ["todas", "Todas"],
-                    ["publicadas", "Publicadas"],
-                    ["borradores", "Borradores"],
+                    ["todas", `Todas (${ya.length})`],
+                    ["pendientes-aprobacion", `⏳ Pendientes de aprobación (${ya.filter((j) => j.pendingApproval).length})`],
+                    ["aprobadas", `✓ Aprobadas (${ya.filter((j) => j.approvalStatus === "aprobada" && !j.pendingApproval).length})`],
+                    ["publicadas", `Publicadas (${ya.filter((j) => !j.hidden).length})`],
+                    ["borradores", `Borradores (${ya.filter((j) => j.hidden).length})`],
                     ["destacadas", "★ Destacadas"],
                     ["pdf", "⬇ Con PDF"],
                   ].map(([j, ve]) =>
@@ -1901,7 +1960,7 @@ function Nb({ data: e }) {
             o("p", {
               className: "mt-1 max-w-2xl text-[var(--dim)]",
               children:
-                "Nada se publica solo: al aprobar, la fiesta pasa a Baserow como «Publicada» con su cartel y su programa PDF.",
+                "Nada se publica solo: al aprobar la solicitud se crea una ficha en borrador pendiente de aprobación interna. Después debes aprobar la ficha y pulsar «Guardar y publicar».",
             }),
             d("div",{className:"mt-4 flex flex-wrap items-center gap-3",children:[
               o("button",{type:"button",className:"rounded-full bg-[#0a4d8f] px-4 py-3 font-bold text-white",onClick:importExcel,children:"Importar Excel"}),
@@ -2083,7 +2142,7 @@ function Nb({ data: e }) {
                                     }),
                                   className:
                                     "rounded-full bg-[var(--green)] px-5 py-2.5 font-display font-extrabold text-white",
-                                  children: "✓ Aprobar y publicar",
+                                  children: "✓ Aprobar solicitud y crear ficha pendiente",
                                 }),
                               j.status === "pendiente" &&
                                 o("button", {
