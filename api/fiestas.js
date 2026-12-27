@@ -14,7 +14,9 @@
 
 // Tabla «Fiestas» de la base Fiestas en Baserow. Se puede cambiar sin tocar
 // código con la variable BASEROW_FIESTAS_TABLE_ID en Vercel.
-const TABLE_ID = process.env.BASEROW_FIESTAS_TABLE_ID || "1407199";
+const env = require("./_entorno")(process.env);
+const {resolve} = require("./_lugares");
+const TABLE_ID = env.fiestas;
 const BASEROW_API = "https://api.baserow.io";
 
 // Solo estos campos salen a la web; cualquier nota interna de la tabla
@@ -23,7 +25,7 @@ const CAMPOS = {
   id: ["id"],
   slug: ["slug"],
   nombre: ["nombre", "nombre de la fiesta", "fiesta", "titulo", "name"],
-  comunidad: ["comunidad", "comunidad autonoma", "region"],
+  comunidad: ["comunidad de ambito", "comunidad", "comunidad autonoma", "region"],
   provincia: ["provincia"],
   municipio: ["municipio", "localidad", "pueblo", "ciudad"],
   ambito: ["ambito"],
@@ -35,7 +37,7 @@ const CAMPOS = {
   descripcion: ["descripcion", "descripcion de la fiesta"],
   noTePierdas: ["que no perderse", "no te pierdas", "destacado", "acto principal"],
   consejo: ["consejo", "consejo practico", "recomendacion"],
-  enlaceOficial: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
+  enlaceOficial: ["enlace oficial", "sitio web", "web oficial", "fuente", "enlace", "web", "url"],
   destacada: ["destacada", "destacado en portada", "premium"],
   organizador: ["organizador", "organiza", "entidad"],
   imagen: ["imagen", "foto", "fotografia"],
@@ -67,23 +69,12 @@ function textoValor(v) {
 }
 
 function estaPublicada(estado) {
-  // Falla cerrado: solo sale a la web lo marcado explícitamente como
-  // publicado. Sin estado, vacío o no reconocido = no se publica.
-  if (estado === undefined || estado === null) return false;
   if (typeof estado === "boolean") return estado;
-  const t = claveNorm(textoValor(estado));
-  if (!t) return false;
-  return (
-    t.includes("publicad") ||
-    t.includes("visible") ||
-    t.includes("activa") ||
-    t.includes("aprobada") ||
-    t === "si" ||
-    t === "true"
-  );
+  return ["publicada","publicado","visible","activa","aprobada","si","true"].includes(claveNorm(textoValor(estado)));
 }
 
 function limpiarFila(fila) {
+  fila=require("./_compat").publicData(fila);
   const porClave = new Map(
     Object.entries(fila).map(([k, v]) => [claveNorm(k), v]),
   );
@@ -98,6 +89,9 @@ function limpiarFila(fila) {
     }
   }
   if (limpia.id === undefined && fila.id !== undefined) limpia.id = fila.id;
+  const place = resolve(...["ambito","comunidad","provincia","municipio"].map(k=>textoValor(limpia[k])));
+  if (!limpia.comunidad && place.comunidad) limpia.comunidad=place.comunidad;
+  if (!limpia.provincia && place.provincia) limpia.provincia=place.provincia;
   return limpia;
 }
 
@@ -106,7 +100,7 @@ async function leerTodasLasFiestas(token) {
   let url =
     `${BASEROW_API}/api/database/rows/table/${encodeURIComponent(TABLE_ID)}/` +
     `?user_field_names=true&size=200&page=1`;
-  for (let pagina = 0; pagina < 20 && url; pagina++) {
+  for (let pagina = 0; pagina < 100 && url; pagina++) {
     const res = await fetch(url, {
       headers: {
         Authorization: `Token ${token}`,
@@ -127,6 +121,7 @@ async function leerTodasLasFiestas(token) {
         ? data.next
         : null;
   }
+  if (url) throw Error("Paginación incompleta");
   return filas;
 }
 
@@ -150,15 +145,17 @@ async function descargarPrograma(req, res, programaUrl) {
   // Las redirecciones se siguen a mano y cada destino se valida igual, para
   // que un enlace de Baserow no pueda saltar a un servidor ajeno.
   const esBaserow = (u) =>
-    u.protocol === "https:" &&
+    u.protocol === "https:" && !u.port && !u.username && !u.password &&
     (u.hostname === "baserow.io" || u.hostname.endsWith(".baserow.io"));
   if (!esBaserow(destino)) {
     return res.status(400).json({ error: "El programa debe estar alojado en Baserow." });
   }
+  const signal = AbortSignal.timeout(12000);
   let upstream = null;
   for (let salto = 0; salto < 5; salto++) {
-    upstream = await fetch(destino, { redirect: "manual" });
+    upstream = await fetch(destino, { redirect: "manual", signal });
     if (upstream.status < 300 || upstream.status >= 400) break;
+    await upstream.body?.cancel();
     const siguiente = upstream.headers.get("location");
     if (!siguiente) break;
     try { destino = new URL(siguiente, destino); } catch { destino = null; }
@@ -174,14 +171,25 @@ async function descargarPrograma(req, res, programaUrl) {
     return res.status(502).json({ error: "No se pudo descargar el programa. Inténtalo de nuevo." });
   }
   const nombre = nombreDescarga(req.query?.nombre);
-  const bytes = Buffer.from(await upstream.arrayBuffer());
-  res.setHeader("Content-Type", upstream.headers.get("content-type") || "application/pdf");
-  res.setHeader(
-    "Content-Disposition",
-    `attachment; filename="${nombre.replace(/"/g, "")}"; filename*=UTF-8''${encodeURIComponent(nombre)}`,
-  );
+  const limit = 4200000;
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of upstream.body) {
+    size += chunk.length;
+    if (size > limit) return res.status(413).json({ error: "El programa supera 4,2 MB." });
+    chunks.push(chunk);
+  }
+  const bytes = Buffer.concat(chunks);
+  if (!bytes.subarray(0, 5).equals(Buffer.from("%PDF-")))
+    return res.status(415).json({ error: "El archivo no es un PDF." });
+  const fallback = nombre.replace(/[^a-zA-Z0-9._ -]/g, "_");
+  const encoded = encodeURIComponent(nombre.toWellFormed()).replace(/'/g, "%27");
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Disposition",
+    `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`);
   res.setHeader("Content-Length", String(bytes.length));
-  res.setHeader("Cache-Control", "public, max-age=300");
+  res.setHeader("Cache-Control", "no-store");
   res.status(200);
   res.end(bytes);
 }
@@ -195,16 +203,12 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    if (req.query?.programa) {
-      return await descargarPrograma(req, res, String(req.query.programa));
-    }
-
-    const token = process.env.BASEROW_API_TOKEN;
+    const token = env.api;
     if (!token) {
       // Sin clave, la web usa su catálogo incluido; este aviso queda en la
       // respuesta para poder diagnosticarlo sin exponer ningún secreto.
       return res.status(503).json({
-        error: "Falta BASEROW_API_TOKEN en Vercel.",
+        error: env.preview ? "Catálogo local de demostración." : "Falta BASEROW_API_TOKEN en Vercel.",
       });
     }
 
@@ -213,12 +217,15 @@ module.exports = async function handler(req, res) {
       .map(limpiarFila)
       .filter((f) => f.nombre && estaPublicada(f.estado));
 
-    // Caché corta en Vercel: una fiesta nueva se ve en menos de un minuto
-    // sin golpear la API de Baserow en cada visita.
-    res.setHeader(
-      "Cache-Control",
-      "public, max-age=0, s-maxage=30, stale-while-revalidate=120",
-    );
+    if (req.query?.programa) {
+      const url = String(req.query.programa);
+      if (!fiestas.some(f => Array.isArray(f.programaPdf) &&
+          f.programaPdf.some(file => file?.url === url)))
+        return res.status(404).json({ error: "Programa no publicado." });
+      return await descargarPrograma(req, res, url);
+    }
+    // Evita servir fichas retiradas después de guardar en el panel.
+    res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
       fiestas,
       total: fiestas.length,

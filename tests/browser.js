@@ -1,0 +1,159 @@
+const { chromium } = require("playwright");
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+process.env.TEST_SCHEMA = "906884";
+const demo = process.argv.includes("--demo");
+const { tables } = require("./mock");
+if (demo) {
+  for (const key of Object.keys(process.env))
+    if (key.startsWith("PREVIEW_")) delete process.env[key];
+  process.env.VERCEL_ENV = "preview";
+  process.env.PREVIEW_PANEL_PASSWORD = "only-a-test";
+  require("../scripts/build")("dist", process.env);
+  global.fetch = async () => { throw Error("Acceso externo inesperado"); };
+}
+(async () => {
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+    args: ["--no-sandbox"],
+  });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+    });
+    page.setDefaultTimeout(3500);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/*", async (route) => {
+      const req = route.request(),
+        url = new URL(req.url());
+      if (url.host !== "local.test") return route.abort();
+      if (url.pathname === "/" || url.pathname.startsWith("/assets/"))
+        return route.fulfill({
+          path:
+            url.pathname === "/" ? "dist/index.html" : "dist" + url.pathname,
+        });
+      if (!["/api/fiestas", "/api/panel"].includes(url.pathname))
+        return route.fulfill({ status: 404 });
+      const headers = {};
+      let status, body;
+      await require(".." + url.pathname)(
+        {
+          method: req.method(),
+          headers: await req.allHeaders(),
+          query: Object.fromEntries(url.searchParams),
+          body: req.postData(),
+        },
+        {
+          setHeader(k, v) {
+            headers[k] = v;
+          },
+          status(code) {
+            status = code;
+            return this;
+          },
+          end(str) {
+            body = str;
+          },
+          json(data) {
+            body = JSON.stringify(data);
+          },
+        },
+      );
+      return route.fulfill({
+        status,
+        headers,
+        body,
+        contentType: "application/json",
+      });
+    });
+    if (demo) {
+      await page.goto("https://local.test/#explorar");
+      await page.getByText(/Demostración · El panel/).waitFor();
+      await page.getByText("Las Fallas de San José", {exact:true}).first().waitFor();
+      const checks = await page.evaluate(async () => {
+        const responses = [];
+        for (const [url, method] of [["fiestas","GET"], ["panel?action=estado","GET"],
+          ["panel?action=solicitar","POST"], ["panel?action=login","POST"]]) {
+          const res = await fetch("/api/" + url, {method});
+          responses.push([res.status, (await res.json()).configured]);
+        }
+        return responses;
+      });
+      assert.deepEqual(checks, [[503,undefined],[200,false],[503,false],[503,false]]);
+      assert.deepEqual(errors, []);
+      console.log("OK · catálogo local y bloqueo de escrituras sin tablas de ensayo");
+      return;
+    }
+    await page.goto("https://local.test/#publicar");
+    const fill = async (values) => {
+      for (const [name, value] of Object.entries(values))
+        await page.locator('[name="' + name + '"]').fill(value);
+    };
+    const button = (text) =>
+      page.getByRole("button", { name: text }).first().click();
+    await page.waitForTimeout(500);
+    await fill({
+      fiestaName: "Fiesta del río",
+      organizerName: "Ayuntamiento",
+      contactName: "María",
+      contactEmail: "test@example.org",
+      day: "4",
+      dateLabel: "4 de agosto",
+      description: "Desfile de las barcas por el río.",
+    });
+    await page.selectOption("[name=provincia]", "Toledo");
+    await page.selectOption("[name=municipio]", "Toledo");
+    await button("Enviar solicitud");
+    await page.getByText("Solicitud recibida").waitFor();
+    assert.equal(tables[2].length, 1);
+    await page.goto("https://local.test/#panel");
+    await page.locator("input[type=password]").fill("test-only");
+    await page.locator("input[type=password]").press("Enter");
+    await button(/Solicitudes/);
+    await button(/Aprobar y publicar/);
+    await page.waitForTimeout(400);
+    assert.equal(tables[1].length, 1);
+    await button(/🎉 Fiestas/);
+    await button("Duplicar");
+    await page.waitForTimeout(350);
+    assert.equal(tables[1].length, 2);
+    await fill({ name: "Nueva feria" });
+    await button("Guardar borrador");
+    await page.waitForTimeout(300);
+    assert.equal(tables[1][1].Nombre, "Nueva feria");
+    page.on("dialog", (dialog) => dialog.accept());
+    await button("Eliminar");
+    await page.waitForTimeout(300);
+    assert.equal(tables[1].length, 1);
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await button("Añadir fiesta nueva");
+    await page.getByLabel("Ámbito web").selectOption("Nacional");
+    await fill({
+      name: "Día de prueba",
+      dateLabel: "15 de agosto",
+      description: "Celebración nacional en todas las comunidades.",
+    });
+    await page.getByLabel(/Visible en la web/).check();
+    await page.getByLabel("Subir programa en PDF").setInputFiles({
+      name: "feria.pdf", mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+    });
+    await button("Guardar y publicar");
+    await page.waitForTimeout(500);
+    assert.ok(
+      tables[1].some(
+        (row) =>
+          row.Nombre === "Día de prueba" && row["Programa PDF"]?.length === 1 && row.Estado.value === "Publicada",
+      ),
+    );
+    await page.goto("https://local.test/#explorar");
+    await page.getByText("Día de prueba", { exact: true }).first().waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      "OK · solicitud y panel móvil, alta nacional y consulta en escritorio",
+    );
+  } finally {
+    await browser.close();
+  }
+})();

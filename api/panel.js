@@ -12,49 +12,21 @@
 //   y no se puede guardar nada.
 // - La web pública sigue leyendo solo fiestas «Publicada» con la clave de
 //   solo lectura de `api/fiestas.js`.
+const env = require("./_entorno")(process.env);
+const {resolve} = require("./_lugares");
+const compat = require("./_compat");
 const crypto = require("crypto");
 
 const BASEROW_API = "https://api.baserow.io";
-const FIESTAS_TABLE_ID = process.env.BASEROW_FIESTAS_TABLE_ID || "1407199";
-const SOLICITUDES_TABLE_ID = process.env.BASEROW_SOLICITUDES_TABLE_ID || "1407200";
+const FIESTAS_TABLE_ID = env.fiestas;
+const SOLICITUDES_TABLE_ID = env.solicitudes;
 const COOKIE_NAME = "panel_fiestas_session";
 const SESSION_SECONDS = 8 * 60 * 60;
 const MAX_BODY_BYTES = 4_200_000;
 const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio",
   "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
 
-const ALIASES = {
-  nombre: ["nombre", "nombre de la fiesta", "fiesta", "titulo", "name"],
-  comunidad: ["comunidad", "comunidad autonoma", "region"],
-  provincia: ["provincia"],
-  municipio: ["municipio", "localidad", "pueblo", "ciudad"],
-  ambito: ["ambito"],
-  mes: ["mes", "mes principal"],
-  dia: ["dia", "dia de inicio", "dia principal"],
-  fecha: ["fecha", "fechas", "fecha texto", "fecha en texto", "fecha habitual", "cuando"],
-  estadoFecha: ["estado de la fecha", "estado fecha", "fecha estado"],
-  tipo: ["tipo", "tipo de fiesta", "categoria"],
-  descripcion: ["descripcion", "descripcion de la fiesta"],
-  highlight: ["que no perderse", "no te pierdas", "acto principal", "destacado texto"],
-  consejo: ["consejo", "consejo practico", "recomendacion"],
-  enlace: ["enlace oficial", "web oficial", "fuente", "enlace", "web", "url"],
-  destacada: ["destacada", "destacado en portada", "premium"],
-  organizador: ["organizador", "organiza", "entidad"],
-  cartel: ["cartel", "cartel oficial"],
-  programa: ["programa pdf", "programa", "programacion", "programacion pdf"],
-  galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
-  estado: ["estado", "estado de publicacion", "publicacion", "publicado", "publicada", "visible en la web", "visible"],
-  slug: ["slug"],
-};
-
-function norm(value) {
-  return String(value ?? "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
+const {ALIASES,norm} = require("./_campos");
 function slugify(value) {
   return norm(value).replace(/ /g, "-").slice(0, 70) || "fiesta";
 }
@@ -136,10 +108,6 @@ function selectOption(field, desiredValues) {
     const exact = options.find((option) => norm(option.value) === norm(desired));
     if (exact) return exact.value;
   }
-  for (const desired of desiredValues) {
-    const partial = options.find((option) => norm(option.value).includes(norm(desired)));
-    if (partial) return partial.value;
-  }
   return null;
 }
 function setPayloadField(payload, field, value, selectDesired = []) {
@@ -191,14 +159,14 @@ function setPayloadField(payload, field, value, selectDesired = []) {
 
 function configured() {
   return Boolean(
-    process.env.BASEROW_PANEL_TOKEN &&
-    process.env.PANEL_PASSWORD &&
-    process.env.PANEL_PASSWORD.length >= 8,
+    env.panel &&
+    env.password &&
+    env.password.length >= 8,
   );
 }
 function sessionSecret() {
   return crypto.createHash("sha256")
-    .update(`${process.env.BASEROW_PANEL_TOKEN || ""}\n${process.env.PANEL_PASSWORD || ""}`)
+    .update(`${env.panel || ""}\n${env.password || ""}`)
     .digest();
 }
 function signSession(expires) {
@@ -226,7 +194,7 @@ function authenticated(req) {
 }
 function passwordOk(password) {
   const given = crypto.createHash("sha256").update(String(password || "")).digest();
-  const expected = crypto.createHash("sha256").update(process.env.PANEL_PASSWORD || "").digest();
+  const expected = crypto.createHash("sha256").update(env.password || "").digest();
   return crypto.timingSafeEqual(given, expected);
 }
 
@@ -238,7 +206,10 @@ function send(res, status, body, extraHeaders = {}) {
   res.end(JSON.stringify(body));
 }
 async function readBody(req) {
-  if (req.body && typeof req.body === "object") return req.body;
+  if (req.body && typeof req.body === "object") {
+    if (Buffer.byteLength(JSON.stringify(req.body)) > MAX_BODY_BYTES) throw httpError(413,"Reduce el tamaño total de los archivos.");
+    return req.body;
+  }
   if (typeof req.body === "string") {
     if (Buffer.byteLength(req.body) > MAX_BODY_BYTES) throw httpError(413, "Los archivos son demasiado grandes para subirlos juntos. Reduce el cartel, la galería o el PDF.");
     return req.body ? JSON.parse(req.body) : {};
@@ -265,8 +236,9 @@ function httpError(status, message) {
 async function baserow(path, options = {}) {
   const response = await fetch(`${BASEROW_API}${path}`, {
     ...options,
+    redirect: "error",
     headers: {
-      Authorization: `Token ${process.env.BASEROW_PANEL_TOKEN}`,
+      Authorization: `Token ${env.panel}`,
       Accept: "application/json",
       ...(options.headers || {}),
     },
@@ -275,7 +247,7 @@ async function baserow(path, options = {}) {
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = null; }
   if (!response.ok) {
-    const detail = textValue(data?.detail) || textValue(data?.error);
+    const detail = textValue(data?.error);
     const error = httpError(
       response.status === 401 || response.status === 403 ? 502 : 502,
       response.status === 401 || response.status === 403
@@ -289,18 +261,23 @@ async function baserow(path, options = {}) {
 }
 async function getFields(tableId) {
   const data = await baserow(`/api/database/fields/table/${encodeURIComponent(tableId)}/`);
+  if (env.preview && !require("./_ensayo").isolated(data))
+    throw httpError(409, "Revisa los enlaces de las tablas de ensayo.");
   return Array.isArray(data) ? data : [];
 }
-async function getRows(tableId) {
+async function getRows(tableId, search = "",include="") {
   const rows = [];
   let url = `/api/database/rows/table/${encodeURIComponent(tableId)}/?user_field_names=true&size=200&page=1`;
-  for (let page = 0; page < 20 && url; page++) {
+  if(include)url+="&include="+encodeURIComponent(include);
+  if (search) url += "&search=" + encodeURIComponent(search);
+  for (let page = 0; page < 100 && url; page++) {
     const data = await baserow(url);
     rows.push(...(Array.isArray(data?.results) ? data.results : []));
     url = typeof data?.next === "string" && data.next.startsWith(`${BASEROW_API}/`)
       ? data.next.slice(BASEROW_API.length)
       : null;
   }
+  if (url) throw httpError(502, "Catálogo incompleto: límite de paginación alcanzado.");
   return rows;
 }
 async function createRow(tableId, payload) {
@@ -344,12 +321,13 @@ function decodeUpload(upload, kind) {
   const isPng = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
   const isGif = head.subarray(0, 3).toString("ascii") === "GIF";
   const isWebp = head.subarray(0, 4).toString("ascii") === "RIFF" && head.subarray(8, 12).toString("ascii") === "WEBP";
-  const isPdf = head.subarray(0, 4).toString("ascii") === "%PDF";
-  if (kind === "imagen" && !(isJpeg || isPng || isGif || isWebp)) {
+  const isPdf = head.subarray(0, 5).equals(Buffer.from("%PDF-"));
+  if (kind === "imagen" && !({"image/jpeg":isJpeg,"image/png":isPng,"image/gif":isGif,"image/webp":isWebp})[mime]) {
     throw httpError(400, "Ese archivo no parece una imagen válida.");
   }
   if (kind === "pdf" && !isPdf) throw httpError(400, "Ese archivo no parece un PDF válido.");
-  return { bytes, mime, name: String(upload.name || (kind === "pdf" ? "programa.pdf" : "cartel.jpg")).slice(0, 160) };
+  const extension = mime === "image/jpeg" ? "jpg" : mime.split("/")[1];
+  return {bytes,mime,name:slugify(String(upload.name || kind).replace(/\.[^.]*$/,""))+"."+extension};
 }
 async function uploadToBaserow(upload, kind) {
   const { bytes, mime, name } = decodeUpload(upload, kind);
@@ -369,31 +347,34 @@ function monthValue(value, fallback = 1) {
 }
 function estadoFechaValue(value, fallback = "prevista") {
   const text = norm(textValue(value));
-  if (text.includes("confirm")) return "confirmada";
   if (text.includes("pendiente") || text.includes("sin confirmar")) return "pendiente";
+  if (text.includes("confirm")) return "confirmada";
   if (text.includes("previst") || text.includes("habitual")) return "prevista";
   return fallback;
 }
 function ambitoValue(value, comunidad) {
   const text = norm(textValue(value));
   if (text.includes("nacional")) return "Nacional";
-  if (text.includes("regional")) return "Regional";
+  if (text.includes("regional") || text.includes("autonom")) return "Regional";
   if (text.includes("municipal") || text.includes("local")) return "Municipal";
   return norm(comunidad) === "toda espana" ? "Nacional" : "Municipal";
 }
 function isPublished(rowMap) {
   const value = getFieldValue(rowMap, ALIASES.estado);
-  if (value === undefined) return false;
   if (typeof value === "boolean") return value;
-  const text = norm(textValue(value));
-  return text.includes("publicad") || text.includes("visible") || text.includes("activa")
-    || text.includes("aprobada") || text === "si" || text === "true";
+  return ["publicada","publicado","visible","activa","aprobada","si","true"].includes(norm(textValue(value)));
 }
 function normalizeFiesta(row) {
+  row=compat.publicData(row);
   const map = rowByNorm(row);
-  const comunidad = textValue(getFieldValue(map, ALIASES.comunidad)) || "Toda España";
-  const provincia = textValue(getFieldValue(map, ALIASES.provincia)) || comunidad;
-  const municipio = textValue(getFieldValue(map, ALIASES.municipio)) || provincia;
+  const read = keys => textValue(getFieldValue(map, keys));
+  const c = read(["comunidad de ambito", ...ALIASES.comunidad]);
+  const p = read(ALIASES.provincia);
+  const m = read(ALIASES.municipio);
+  const place = resolve(read(ALIASES.ambito),c,p,m);
+  const comunidad = place.comunidad || c || (m ? "" : "Toda España");
+  const provincia = place.provincia || p || (m ? "" : comunidad);
+  const municipio = place.municipio || m || provincia;
   const month = monthValue(getFieldValue(map, ALIASES.mes), 1);
   const day = Math.min(31, Math.max(1, Math.round(numberValue(getFieldValue(map, ALIASES.dia)) ?? 15)));
   const cartelFiles = filesValue(getFieldValue(map, ALIASES.cartel));
@@ -409,6 +390,7 @@ function normalizeFiesta(row) {
     municipio,
     month,
     day,
+    year: numberValue(getFieldValue(map, ["ano","ano de la edicion","edicion"])) || Number(String(row["Fecha de inicio"]||"").slice(0,4)) || Number(textValue(getFieldValue(map, ALIASES.fecha)).match(/^(\d{4})-/)?.[1]) || undefined,
     dateLabel: textValue(getFieldValue(map, ALIASES.fecha)) || `${day} de ${(MESES[month - 1] || "").toLowerCase()}`,
     tipo: textValue(getFieldValue(map, ALIASES.tipo)) || "Otra",
     ambito: ambitoValue(getFieldValue(map, ALIASES.ambito), comunidad),
@@ -429,6 +411,17 @@ function normalizeFiesta(row) {
   };
 }
 function normalizeSolicitud(row) {
+  if ("Fecha propuesta" in row || "Municipio propuesto" in row) {
+    const data=compat.requestData(row);
+    row={...row};
+    for (const [k,v] of Object.entries({
+      Organizador:data.organizerName,"Tipo de organizador":data.organizerType,
+      Plan:data.plan,Comunidad:data.comunidad,Provincia:data.provincia,
+      Mes:data.month,Día:data.day,Año:data.year,Fecha:data.dateLabel||row["Fecha propuesta"],
+      Tipo:data.tipo,Web:data.website,Pagada:data.paid
+    })) if(row[k]==null && v!=null)row[k]=v;
+    if(data.municipio)row.Municipio=data.municipio;
+  }
   const map = rowByNorm(row);
   const get = (aliases) => textValue(getFieldValue(map, aliases));
   const cartel = filesValue(getFieldValue(map, ALIASES.cartel));
@@ -444,18 +437,19 @@ function normalizeSolicitud(row) {
     contactPhone: get(["telefono", "telefono de contacto", "movil"]),
     plan: get(["plan", "plan elegido"]) || "basica",
     fiestaName: get(["nombre de la fiesta", "fiesta", "nombre", "titulo"]),
-    comunidad: get(ALIASES.comunidad),
+    comunidad: get(["comunidad de ambito", ...ALIASES.comunidad]),
     provincia: get(ALIASES.provincia),
     municipio: get(ALIASES.municipio),
     month: monthValue(getFieldValue(map, ALIASES.mes), 1),
     year: Math.round(numberValue(getFieldValue(map, ["ano", "ano de la edicion", "edicion"])) ?? new Date().getFullYear()),
-    dateLabel: get(ALIASES.fecha),
+    dateLabel: get(ALIASES.fecha).replace(/^Día \d+ · /,""),
     tipo: get(ALIASES.tipo) || "Patronal",
     description: get(ALIASES.descripcion),
     website: get(["web", "web oficial", "enlace oficial", "enlace", "url"]),
-    status: estadoNorm.includes("aprob") || estadoNorm.includes("publicad")
+    day: numberValue(getFieldValue(map, ALIASES.dia)) || Number(get(ALIASES.fecha).match(/^Día (\d+) · /)?.[1]) || null,
+    status: ["aprobada","aprobado","publicada","aceptada"].includes(estadoNorm)
       ? "aprobada"
-      : estadoNorm.includes("rechaz")
+      : estadoNorm.includes("rechaz") || estadoNorm === "no aprobada"
         ? "rechazada"
         : "pendiente",
     estadoTexto: estado || "Pendiente",
@@ -465,60 +459,155 @@ function normalizeSolicitud(row) {
   };
 }
 
+// El catálogo territorial se administra por separado: guardar una fiesta nunca crea lugares.
 async function ensureLinkedRow(tableId, name, parent = null) {
   const fields = await getFields(tableId);
   const fieldsMap = fieldByNorm(fields);
   const nameField = findField(fieldsMap, ["nombre", "name", "titulo"])
-    || fields.find((field) => field.primary)
-    || fields.find((field) => ["text", "long_text"].includes(field.type));
-  if (!nameField) throw httpError(502, "No se encontró el campo de nombre en una tabla relacionada de Baserow.");
-  const rows = await getRows(tableId);
-  const existing = rows.find((row) => norm(textValue(row[nameField.name])) === norm(name));
-  if (existing) return numberValue(existing.id);
-
-  const payload = {};
-  setPayloadField(payload, nameField, name);
+    || fields.find((field) => field.primary);
+  if (!nameField) throw httpError(502, "No se encontró el nombre del catálogo territorial.");
+  let matches = (await getRows(tableId, name)).filter((row) =>
+    norm(textValue(row[nameField.name])) === norm(name));
   if (parent?.name) {
-    const parentField = findField(fieldsMap, parent.aliases);
-    if (parentField?.type === "link_row" && parentField.link_row_table_id) {
-      const parentId = await ensureLinkedRow(parentField.link_row_table_id, parent.name, parent.parent || null);
-      setPayloadField(payload, parentField, [parentId]);
-    } else if (parentField) {
-      setPayloadField(payload, parentField, parent.name);
+    const field = findField(fieldsMap, parent.aliases);
+    if (!field) throw httpError(409, "No se puede verificar la relación territorial.");
+    if (field.type === "link_row" && field.link_row_table_id) {
+      const parentId = await ensureLinkedRow(field.link_row_table_id, parent.name, parent.parent || null);
+      matches = matches.filter((row) => Array.isArray(row[field.name]) &&
+        row[field.name].some((item) => Number(item?.id ?? item) === parentId));
+    } else {
+      matches = matches.filter((row) => norm(textValue(row[field.name])) === norm(parent.name));
     }
   }
-  const created = await createRow(tableId, payload);
-  const id = numberValue(created?.id);
-  if (!id) throw httpError(502, `No se pudo crear «${name}» en Baserow.`);
+  if (matches.length !== 1) throw httpError(409, matches.length
+    ? "Lugar ambiguo en el catálogo territorial. Revisa sus relaciones."
+    : "Lugar no encontrado en el catálogo territorial. Regístralo y verifica sus relaciones antes de guardar la fiesta.");
+  const activeField = findField(fieldsMap, ["activo", "activa"]);
+  if (activeField && matches[0][activeField.name] === false)
+    throw httpError(409, "El lugar está inactivo en el catálogo territorial.");
+  const id = numberValue(matches[0].id);
+  if (!id) throw httpError(502, "Identificador territorial no válido.");
   return id;
 }
 
 async function resolvePlaces(fieldsMap, form) {
-  const comunidadField = findField(fieldsMap, ALIASES.comunidad);
+  const comunidadField = findField(fieldsMap, ["comunidad de ambito", ...ALIASES.comunidad]);
   const provinciaField = findField(fieldsMap, ALIASES.provincia);
   const municipioField = findField(fieldsMap, ALIASES.municipio);
   const ids = { comunidad: null, provincia: null, municipio: null };
 
-  if (municipioField?.type === "link_row" && municipioField.link_row_table_id) {
+  if (form.ambito === "Municipal" && municipioField?.type === "link_row" && municipioField.link_row_table_id) {
     ids.municipio = await ensureLinkedRow(municipioField.link_row_table_id, form.municipio, {
       name: form.provincia,
       aliases: ALIASES.provincia,
       parent: { name: form.comunidad, aliases: ALIASES.comunidad },
     });
   }
-  if (provinciaField?.type === "link_row" && provinciaField.link_row_table_id) {
+  if (form.ambito === "Municipal" && provinciaField?.type === "link_row" && provinciaField.link_row_table_id) {
     ids.provincia = await ensureLinkedRow(provinciaField.link_row_table_id, form.provincia, {
       name: form.comunidad,
       aliases: ALIASES.comunidad,
     });
   }
-  if (comunidadField?.type === "link_row" && comunidadField.link_row_table_id) {
+  if (form.ambito !== "Nacional" && comunidadField?.type === "link_row" && comunidadField.link_row_table_id) {
     ids.comunidad = await ensureLinkedRow(comunidadField.link_row_table_id, form.comunidad);
   }
   return { comunidadField, provinciaField, municipioField, ids };
 }
 
+const ine = require("../assets/ine.json");
+const notificar = require("./_correo");
+const limite = new Map();
+
+async function solicitar(req, res) {
+  if (req.headers["x-panel-fiestas"] !== "1" || !req.headers["content-type"]?.startsWith("application/json"))
+    return send(res, 403, {error:"Petición no válida."});
+  const ip = req.headers["x-vercel-forwarded-for"] || req.socket?.remoteAddress;
+  const ahora = Date.now();
+  for (const [key, value] of limite) if (value.fin <= ahora) limite.delete(key);
+  const cuota = limite.get(ip) || {fin:ahora+600000, total:0};
+  limite.set(ip, cuota);
+  if (++cuota.total > 10) throw httpError(429,"Demasiadas solicitudes. Vuelve a intentarlo en unos minutos.");
+  const body = await readBody(req);
+  function leer(key, max, min=1) {
+    const value = typeof body[key] === "string" ? body[key].trim() : "";
+    if (value.length < min || value.length > max) throw httpError(400,"Revisa el campo " + key);
+    return value;
+  }
+  const email = leer("contactEmail",254);
+  if (!/^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email)) throw httpError(400,"Correo no válido.");
+  if (!["basica","destacada","premium"].includes(body.plan) ||
+      !["ayuntamiento","empresa","solidario"].includes(body.organizerType))
+    throw httpError(400,"Plan u organizador no válido.");
+  const form = cleanForm({
+    name:leer("fiestaName",120,3), comunidad:leer("comunidad",80),
+    provincia:leer("provincia",80), municipio:leer("municipio",100),
+    month:body.month, year:body.year, day:body.day,
+    tipo:leer("tipo",60), dateLabel:leer("dateLabel",120,3),
+    description:leer("description",5000,20), sourceUrl:leer("website",300,0)
+  });
+  const fields = fieldByNorm(await getFields(SOLICITUDES_TABLE_ID));
+  const payload = {};
+  function write(names,value,choices=[]) {
+    const field = findField(fields,names);
+    if (field?.type === "boolean") throw httpError(503,"Configuración incompatible.");
+    if (!setPayloadField(payload,field,value,choices))
+      throw httpError(503,"No se pudo registrar el campo " + names[0] + ". Contacta con el administrador.");
+  }
+  write(["nombre de la fiesta","fiesta","nombre","titulo"],form.name);
+  write(["contacto","persona de contacto","nombre de contacto","tu nombre"],leer("contactName",120,2));
+  write(["correo","correo electronico","email","e mail"],email);
+  if (body.contactPhone) write(["telefono","telefono de contacto","movil"],leer("contactPhone",30));
+  write(ALIASES.descripcion,form.description);
+  if (fields.has("municipio propuesto")) {
+    write(["municipio propuesto"],form.municipio);
+    write(["provincia propuesta"],form.provincia);
+    write(["fecha propuesta"],compat.iso(form));
+    write(["estado"],"Nueva",["Nueva","Pendiente"]);
+    write(["notas internas"],compat.pack("",{
+      organizerName:leer("organizerName",160,2),organizerType:body.organizerType,
+      plan:body.plan,comunidad:form.comunidad,tipo:form.tipo,
+      dateLabel:form.dateLabel,website:form.sourceUrl,paid:false
+    }));
+  } else {
+    write(["organizador","entidad","empresa","ayuntamiento","nombre del organizador"],leer("organizerName",160,2));
+    write(["tipo de organizador","tipo organizador","organizador tipo"],body.organizerType,
+      [body.organizerType,{empresa:"Empresa privada",solidario:"Evento solidario"}[body.organizerType]||"Ayuntamiento"]);
+    write(["plan","plan elegido"],body.plan,[body.plan,body.plan==="premium"?"Premium ayuntamiento":body.plan]);
+    write(["estado","estado de la solicitud","revision","aprobacion"],"Pendiente",["Pendiente","Pendiente de revisión"]);
+    write(ALIASES.mes,form.month,[MESES[form.month-1],String(form.month)]);
+    const tieneDia = Boolean(findField(fields, ALIASES.dia));
+    if (tieneDia) write(ALIASES.dia,form.day);
+    write(["ano","ano de la edicion","edicion"],form.year);
+    write(ALIASES.fecha,tieneDia ? form.dateLabel : "Día " + form.day + " · " + form.dateLabel);
+    write(ALIASES.tipo,form.tipo);
+    if (form.sourceUrl) write(["web","web oficial","enlace oficial","enlace","url"],form.sourceUrl);
+    const places = await resolvePlaces(fields, form);
+    for (const key of ["comunidad","provincia","municipio"]) {
+      const field = places[key+"Field"];
+      if (field && READ_ONLY_TYPES.has(field.type) && key!=="municipio") continue;
+      if (field?.type==="link_row" && !places.ids[key]) throw httpError(503,"Enlace territorial no disponible.");
+      write(key==="comunidad"?["comunidad de ambito",...ALIASES.comunidad]:ALIASES[key],places.ids[key] || form[key]);
+    }
+  }
+  for (const [key,kind] of [["cartel","imagen"],["programa","pdf"]]) {
+    if (!body[key]) continue;
+    if (findField(fields,ALIASES[key])?.type!=="file") throw httpError(503,"Campo de archivos no disponible.");
+    write(ALIASES[key],[await uploadToBaserow(body[key],kind)]);
+  }
+  const saved = await createRow(SOLICITUDES_TABLE_ID,payload);
+  const aviso = await notificar(saved,"recibida");
+  return send(res,201,{id:saved.id,aviso});
+}
+
 function cleanForm(input) {
+  const {month,day,year} = input;
+  if (![month,day,year].every(Number.isInteger) || year<1900 || year>2200 ||
+      month<1 || month>12 || day<1 || day>new Date(Date.UTC(year,month,0)).getUTCDate())
+    throw httpError(400,"Revisa el día, mes y año de la fiesta.");
+  if (input.id != null && (!Number.isSafeInteger(input.id)||input.id<1)) throw httpError(400,"Identificador no válido.");
+  if (input.ambito && !["Nacional","Regional","Municipal"].includes(input.ambito))
+    throw httpError(400,"Ámbito no válido.");
   const form = {
     id: numberValue(input?.id),
     name: String(input?.name || "").trim(),
@@ -538,13 +627,22 @@ function cleanForm(input) {
     sourceUrl: String(input?.sourceUrl || "").trim(),
     organizer: String(input?.organizer || "").trim(),
     featured: Boolean(input?.featured),
-    hidden: Boolean(input?.hidden),
+    hidden: input.hidden !== false,
     year: Math.round(numberValue(input?.year) ?? new Date().getFullYear()),
   };
   if (form.name.length < 3) throw httpError(400, "Escribe el nombre de la fiesta.");
-  if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
+  if (form.ambito === "Nacional") {
+    form.comunidad = ""; form.provincia = ""; form.municipio = "";
+  } else if (form.ambito === "Regional") {
+    if (form.comunidad.length < 2) throw httpError(400, "Selecciona la comunidad autónoma.");
+    form.provincia = ""; form.municipio = "";
+  } else if (form.comunidad.length < 2 || form.provincia.length < 2 || form.municipio.length < 2) {
     throw httpError(400, "Completa comunidad, provincia y municipio.");
   }
+  if (form.ambito !== "Nacional" && (!Object.hasOwn(ine,form.comunidad) ||
+      (form.ambito === "Municipal" && !Object.hasOwn(ine[form.comunidad][form.provincia] || {},form.municipio))))
+    throw httpError(400,"Selecciona un territorio del catálogo del INE.");
+  if (form.sourceUrl && !URL.canParse(form.sourceUrl)) throw httpError(400,"URL no válida.");
   if (form.dateLabel.length < 3) throw httpError(400, "Escribe las fechas tal como se verán.");
   if (form.description.length < 10) throw httpError(400, "Cuenta un poco qué se celebra.");
   if (form.sourceUrl && !/^https?:\/\//i.test(form.sourceUrl)) {
@@ -557,19 +655,57 @@ async function buildFiestaPayload(form, options = {}) {
   const fields = await getFields(FIESTAS_TABLE_ID);
   const fieldsMap = fieldByNorm(fields);
   const payload = {};
-  const places = await resolvePlaces(fieldsMap, form);
-
+  const previous = options.existingRow && normalizeFiesta(options.existingRow);
+  const unchanged = previous && previous.ambito===form.ambito &&
+    (form.ambito==="Nacional" || (previous.comunidad===form.comunidad &&
+    (form.ambito==="Regional" || (previous.provincia===form.provincia && previous.municipio===form.municipio))));
   setPayloadField(payload, findField(fieldsMap, ALIASES.nombre), form.name);
-  for (const [key, field, value] of [
-    ["comunidad", places.comunidadField, form.comunidad],
-    ["provincia", places.provinciaField, form.provincia],
-    ["municipio", places.municipioField, form.municipio],
-  ]) {
-    if (!field || READ_ONLY_TYPES.has(field.type)) continue;
-    if (field.type === "link_row") setPayloadField(payload, field, [places.ids[key]]);
-    else setPayloadField(payload, field, value);
+  // El esquema original solo tiene el enlace Municipio. El catálogo oficial
+  // permite guardar lugares sin fila, sin crear registros territoriales.
+  const compact = !findField(fieldsMap,["comunidad de ambito",...ALIASES.comunidad])
+    && findField(fieldsMap,ALIASES.municipio)?.type==="link_row" && fieldsMap.has("consejo");
+  if (compact && !unchanged) {
+    const link=findField(fieldsMap,ALIASES.municipio);
+    const matches=[];
+    if(form.ambito==="Municipal"){
+      const code=ine[form.comunidad][form.provincia][form.municipio][1];
+      for(const row of await getRows(link.link_row_table_id,"","Nombre,Código INE,Activo,Provincia")){
+        const linked=resolve("Municipal","","",textValue(row.Nombre));
+        const stored=textValue(row["Código INE"]);
+        if(stored ? stored!==code : linked.municipio!==form.municipio || linked.provincia!==form.provincia)continue;
+        const parent=textValue(row.Provincia);
+        const aliases=form.provincia.split("/").map(norm);
+        if(parent && norm(parent)!==norm(form.provincia) && !aliases.includes(norm(parent)))continue;
+        if(!stored && !parent)continue;
+        if(row.Activo===false || (stored && linked.municipio && linked.municipio!==form.municipio))throw httpError(409,"Revisa el municipio inactivo o su código INE.");
+        matches.push(row.id);
+      }
+    }
+    if(matches.length>1)throw httpError(409,"Municipio duplicado en Baserow.");
+    payload[link.name]=matches;
+  } else if (!unchanged) {
+    const places = await resolvePlaces(fieldsMap, form);
+    if (form.ambito === "Municipal" && (!places.municipioField || READ_ONLY_TYPES.has(places.municipioField.type)))
+      throw httpError(409,"Falta un municipio editable en Baserow.");
+    if (form.ambito === "Regional" && (!places.comunidadField || READ_ONLY_TYPES.has(places.comunidadField.type))) {
+      throw httpError(409, "Falta un campo editable de comunidad de ámbito en Baserow. No se ha guardado la fiesta.");
+    }
+
+    for (const [key, field, value] of [
+      ["comunidad", places.comunidadField, form.comunidad],
+      ["provincia", places.provinciaField, form.provincia],
+      ["municipio", places.municipioField, form.municipio],
+    ]) {
+      if (!field || READ_ONLY_TYPES.has(field.type)) continue;
+      if (field.type === "link_row") {
+        if (value && !places.ids[key]) throw httpError(409,"Enlace territorial no disponible.");
+        payload[field.name] = places.ids[key] ? [places.ids[key]] : [];
+      }
+      else if (!value) payload[field.name] = field.type === "multiple_select" ? [] : null;
+      else if (!setPayloadField(payload, field, value)) throw httpError(409,"Lugar no disponible en Baserow.");
+    }
   }
-  setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito);
+  if (!setPayloadField(payload, findField(fieldsMap, ALIASES.ambito), form.ambito, form.ambito === "Regional" ? ["Regional", "Autonómico", "Autonómica"] : [form.ambito])) throw httpError(409, "El ámbito no está configurado en Baserow.");
   setPayloadField(payload, findField(fieldsMap, ALIASES.tipo), form.tipo);
   const monthField = findField(fieldsMap, ALIASES.mes);
   if (monthField?.type === "single_select" || monthField?.type === "multiple_select") {
@@ -578,6 +714,13 @@ async function buildFiestaPayload(form, options = {}) {
     setPayloadField(payload, monthField, form.month);
   }
   setPayloadField(payload, findField(fieldsMap, ALIASES.dia), form.day);
+  setPayloadField(payload, findField(fieldsMap, ["ano","ano de la edicion","edicion"]), form.year);
+  const start=fieldsMap.get("fecha de inicio");
+  if(start?.type==="date" && (!previous || previous.year!==form.year || previous.day!==form.day || previous.month!==form.month)){
+    const end=options.existingRow?.["Fecha de fin"];
+    if(end && end.slice(0,10)<compat.iso(form))throw httpError(409,"La fecha de inicio supera la fecha de fin existente.");
+    payload[start.name]=compat.iso(form);
+  }
   const fechaField = findField(fieldsMap, ALIASES.fecha);
   if (fechaField?.type === "date") {
     const iso = `${form.year}-${String(form.month).padStart(2, "0")}-${String(form.day).padStart(2, "0")}`;
@@ -595,8 +738,15 @@ async function buildFiestaPayload(form, options = {}) {
   setPayloadField(payload, findField(fieldsMap, ALIASES.consejo),
     form.tip || "Confirma horarios en el programa oficial del organizador.");
   setPayloadField(payload, findField(fieldsMap, ALIASES.enlace),
-    form.sourceUrl || "https://www.spain.info/es/consulta/fiestas-espana/");
+    form.sourceUrl || "");
   setPayloadField(payload, findField(fieldsMap, ALIASES.organizador), form.organizer || null);
+  if(compact){
+    const key=fieldsMap.get("consejo").name;
+    payload[key]=compat.pack(form.tip,{
+      format:"fiesta",Comunidad:form.comunidad,Provincia:form.provincia,Municipio:form.municipio,
+      Organizador:form.organizer,"Qué no perderse":form.highlight
+    });
+  }
   const destacadaField = findField(fieldsMap, ALIASES.destacada);
   if (destacadaField?.type === "single_select") {
     setPayloadField(payload, destacadaField, form.featured ? "Sí" : "No",
@@ -627,7 +777,7 @@ async function buildFiestaPayload(form, options = {}) {
   }
 
   // Archivos: se conservan los existentes salvo subida nueva o retirada expresa.
-  const existingMap = options.existingRow ? rowByNorm(options.existingRow) : new Map();
+  // Omitir los archivos sin cambios conserva sus nombres y metadatos.
   const fileGroups = [
     ["cartel", ALIASES.cartel, options.cartelFiles, options.quitarCartel],
     ["programa", ALIASES.programa, options.programaFiles, options.quitarPrograma],
@@ -635,17 +785,17 @@ async function buildFiestaPayload(form, options = {}) {
   ];
   for (const [, aliases, newFiles, quitar] of fileGroups) {
     const field = findField(fieldsMap, aliases);
+    if (newFiles && field?.type!=="file") throw httpError(409,"Revisa el campo de archivos "+aliases[0]);
     if (!field) continue;
     if (Array.isArray(newFiles)) {
       setPayloadField(payload, field, newFiles);
     } else if (quitar) {
       setPayloadField(payload, field, []);
-    } else if (options.existingRow) {
-      const existingFiles = filesValue(getFieldValue(existingMap, aliases))
-        .filter((file) => file.name)
-        .map((file) => ({ name: file.name }));
-      if (existingFiles.length) setPayloadField(payload, field, existingFiles);
     }
+  }
+  for (const key of ["nombre","mes","dia","fecha","tipo","descripcion"]) {
+    if (!Object.hasOwn(payload, findField(fieldsMap, ALIASES[key])?.name))
+      throw httpError(409,"Revisa el campo de fiestas en Baserow: "+key);
   }
   return payload;
 }
@@ -665,9 +815,14 @@ async function loadDatos() {
   };
 }
 
+// Un fallo de lectura posterior no debe inducir a repetir el alta.
+async function refreshAfterWrite() {
+  try { return await loadDatos(); } catch { return null; }
+}
+
 async function guardarFiesta(body) {
   const form = cleanForm(body?.form || body);
-  const rows = await getRows(FIESTAS_TABLE_ID);
+  const rows = form.id ? await getRows(FIESTAS_TABLE_ID) : [];
   const existingRow = form.id ? rows.find((row) => numberValue(row.id) === form.id) : null;
   if (form.id && !existingRow) throw httpError(404, "Esa fiesta ya no está en Baserow.");
 
@@ -690,7 +845,7 @@ async function guardarFiesta(body) {
   const saved = existingRow
     ? await updateRow(FIESTAS_TABLE_ID, form.id, payload)
     : await createRow(FIESTAS_TABLE_ID, payload);
-  return { ok: true, fiesta: normalizeFiesta(saved), datos: await loadDatos() };
+  return { ok: true, fiesta: normalizeFiesta(saved), datos: await refreshAfterWrite() };
 }
 
 async function revisarSolicitud(body) {
@@ -707,9 +862,16 @@ async function revisarSolicitud(body) {
   const fieldsMap = fieldByNorm(solicitudesFields);
   const estadoField = findField(fieldsMap, ["estado", "estado de la solicitud", "revision", "aprobacion"]);
   const solicitud = normalizeSolicitud(row);
+  if (["rechazar","aprobar"].includes(decision) && solicitud.status !== "pendiente")
+    throw httpError(409,"Esta solicitud ya fue revisada.");
 
   if (decision === "pagada" || decision === "no-pagada") {
     const paidField = findField(fieldsMap, ["pagada", "pagado", "pago"]);
+    if(!paidField && fieldsMap.has("notas internas")){
+      const notes=compat.unpack(row["Notas internas"]);
+      await updateRow(SOLICITUDES_TABLE_ID,id,{"Notas internas":compat.pack(notes.text,{...notes.data,paid:decision==="pagada"})});
+      return {ok:true,datos:await refreshAfterWrite()};
+    }
     if (!paidField) throw httpError(400, "La tabla de solicitudes no tiene campo de pago.");
     const payload = {};
     const ok = paidField.type === "single_select"
@@ -718,26 +880,27 @@ async function revisarSolicitud(body) {
       : setPayloadField(payload, paidField, decision === "pagada");
     if (!ok) throw httpError(400, "No se pudo marcar el pago en Baserow.");
     await updateRow(SOLICITUDES_TABLE_ID, id, payload);
-    return { ok: true, datos: await loadDatos() };
+    return { ok: true, datos: await refreshAfterWrite() };
   }
 
   if (decision === "rechazar") {
-    if (!estadoField) throw httpError(502, "La tabla de solicitudes no tiene campo de estado.");
+    if (!estadoField || estadoField.type==="boolean") throw httpError(502, "Revisa el estado de solicitudes.");
     const payload = {};
     const ok = setPayloadField(payload, estadoField, "Rechazada", ["Rechazada", "Rechazado", "No aprobada"]);
     if (!ok) throw httpError(502, "En Baserow falta la opción «Rechazada» en las solicitudes.");
     await updateRow(SOLICITUDES_TABLE_ID, id, payload);
-    return { ok: true, datos: await loadDatos() };
+    return { ok: true, aviso: await notificar(solicitud,"rechazada"), datos: await refreshAfterWrite() };
   }
 
   if (decision !== "aprobar") throw httpError(400, "Acción de solicitud no válida.");
+  if(row["Fiesta creada"]?.length)throw httpError(409,"Esta solicitud ya tiene una fiesta vinculada.");
   const form = cleanForm({
     name: solicitud.fiestaName,
     comunidad: solicitud.comunidad || "Toda España",
     provincia: solicitud.provincia || solicitud.comunidad,
     municipio: solicitud.municipio || solicitud.provincia,
     month: solicitud.month,
-    day: 15,
+    day: solicitud.day || Number(body.day),
     dateLabel: solicitud.dateLabel || `${MESES[solicitud.month - 1]} de ${solicitud.year}`,
     tipo: solicitud.tipo,
     ambito: "Municipal",
@@ -753,8 +916,12 @@ async function revisarSolicitud(body) {
   });
   const existingRow = fiestasRows.find((fiestaRow) => {
     const fiesta = normalizeFiesta(fiestaRow);
-    return norm(fiesta.name) === norm(form.name) && norm(fiesta.municipio) === norm(form.municipio);
+    return norm(fiesta.name) === norm(form.name) && norm(fiesta.municipio) === norm(form.municipio) && norm(fiesta.provincia) === norm(form.provincia);
   }) || null;
+  if (existingRow) throw httpError(409,"Ya existe una fiesta con ese nombre y lugar. Revisa la ficha existente para evitar sobrescribirla.");
+  const estadoPayload = {};
+  if (estadoField?.type==="boolean" || !setPayloadField(estadoPayload, estadoField, "Aprobada", ["Aprobada", "Aprobado", "Publicada", "Aceptada"]))
+    throw httpError(409,"Falta el estado de aprobación en Baserow.");
   const solicitudMap = rowByNorm(row);
   const cartelFiles = filesValue(getFieldValue(solicitudMap, ALIASES.cartel))
     .filter((file) => file.name).map((file) => ({ name: file.name }));
@@ -765,17 +932,17 @@ async function revisarSolicitud(body) {
     cartelFiles: cartelFiles.length ? cartelFiles : undefined,
     programaFiles: programaFiles.length ? programaFiles : undefined,
   });
-  const saved = existingRow
-    ? await updateRow(FIESTAS_TABLE_ID, numberValue(existingRow.id), payload)
-    : await createRow(FIESTAS_TABLE_ID, payload);
-
-  if (estadoField) {
-    const estadoPayload = {};
-    if (setPayloadField(estadoPayload, estadoField, "Aprobada", ["Aprobada", "Aprobado", "Publicada", "Aceptada"])) {
-      await updateRow(SOLICITUDES_TABLE_ID, id, estadoPayload);
+  const saved = await createRow(FIESTAS_TABLE_ID, payload);
+  try {
+    if(fieldsMap.get("fiesta creada")?.type==="link_row"){
+      estadoPayload["Fiesta creada"]=[saved.id];
+      setPayloadField(estadoPayload,estadoField,"Publicada",["Publicada","Aprobada"]);
     }
+    await updateRow(SOLICITUDES_TABLE_ID, id, estadoPayload);
+  } catch {
+    throw httpError(502,"Fiesta publicada. No se pudo marcar la solicitud como aprobada. Revisa Baserow antes de repetir.");
   }
-  return { ok: true, fiesta: normalizeFiesta(saved), datos: await loadDatos() };
+  return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
 module.exports = async function handler(req, res) {
@@ -787,8 +954,15 @@ module.exports = async function handler(req, res) {
     if (!configured()) {
       return send(res, 503, {
         configured: false,
-        error: "El panel web aún no está activado: faltan BASEROW_PANEL_TOKEN y PANEL_PASSWORD en Vercel.",
+        error: env.preview ? "Vista previa sin tablas de ensayo. No se han guardado datos." : "El panel web aún no está activado: faltan BASEROW_PANEL_TOKEN y PANEL_PASSWORD en Vercel.",
       });
+    }
+    if (req.method === "POST" && action === "solicitar") {
+      try { return await solicitar(req,res); }
+      catch (err) {
+        if (err.status < 500) throw err;
+        return send(res,503,{error:"No se pudo registrar la solicitud. Contacta con cuandoeslafiestade@gmail.com."});
+      }
     }
     if (req.method === "POST" && action === "login") {
       const body = await readBody(req);
@@ -804,6 +978,9 @@ module.exports = async function handler(req, res) {
     if (!authenticated(req)) {
       return send(res, 401, { error: "Inicia sesión en tu panel privado." });
     }
+    if (env.preview && req.method === "GET" && action === "diagnostico") {
+      return send(res, 200, await require("./_ensayo").diagnose(env));
+    }
     if (req.method === "GET" && action === "datos") {
       return send(res, 200, await loadDatos());
     }
@@ -812,7 +989,50 @@ module.exports = async function handler(req, res) {
         return send(res, 403, { error: "Petición no válida." });
       }
       const body = await readBody(req);
+      if (action === "reenviar-aviso") {
+        const row = (await getRows(SOLICITUDES_TABLE_ID)).find(item=>item.id===body.id);
+        if (!row) throw httpError(404,"Solicitud no encontrada.");
+        const solicitud = normalizeSolicitud(row);
+        const aviso = await notificar(solicitud, solicitud.status==="pendiente"?"recibida":solicitud.status);
+        if (!aviso) throw httpError(502,"Comprueba la configuración de Gmail y la dirección de contacto.");
+        return send(res,200,{ok:true});
+      }
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body));
+      if (action === "duplicar-fiesta") {
+        const id = Number(body?.id);
+        if (!Number.isSafeInteger(id) || id < 1) throw httpError(400, "Fiesta no válida.");
+        const row = (await getRows(FIESTAS_TABLE_ID)).find(item => Number(item.id) === id);
+        if (!row) throw httpError(404, "Fiesta no encontrada.");
+        const fields = await getFields(FIESTAS_TABLE_ID);
+        const map = fieldByNorm(fields);
+        const payload = {};
+        for (const field of fields) {
+          if (READ_ONLY_TYPES.has(field.type) || row[field.name] == null || norm(field.name)==="solicitudes de publicacion") continue;
+          const value = row[field.name];
+          if (field.type === "link_row") payload[field.name] = value.map(item => item.id);
+          else if (field.type === "file") payload[field.name] = value.map(item => ({name:item.name}));
+          else if (field.type === "single_select") payload[field.name] = value.id;
+          else if (field.type === "multiple_select") payload[field.name] = value.map(item => item.id);
+          else if (["text","long_text","url","email","number","boolean","date","phone_number","rating"].includes(field.type)) payload[field.name] = value;
+        }
+        const name = findField(map, ALIASES.nombre);
+        const state = findField(map, ALIASES.estado);
+        const slug = findField(map, ALIASES.slug);
+        if (!name || !state) throw httpError(409, "Faltan campos necesarios.");
+        payload[name.name] = textValue(row[name.name]) + " (copia)";
+        if (!setPayloadField(payload,state,state.type === "boolean" ? false : "Borrador",["Borrador","Oculta","No publicada","Pendiente","No"])) throw httpError(409,"No existe estado de borrador.");
+        if (slug) payload[slug.name] = slugify(payload[name.name]) + "-" + crypto.randomBytes(5).toString("hex");
+        const saved = await createRow(FIESTAS_TABLE_ID,payload);
+        return send(res,200,{ok:true,fiesta:normalizeFiesta(saved),datos:await refreshAfterWrite()});
+      }
+      if (action === "eliminar-fiesta" || action === "eliminar-solicitud") {
+        const id = Number(body?.id);
+        if (!Number.isSafeInteger(id) || id < 1 || body?.confirmacion !== "ELIMINAR")
+          throw httpError(400, "Confirma expresamente la eliminación.");
+        const table = action === "eliminar-fiesta" ? FIESTAS_TABLE_ID : SOLICITUDES_TABLE_ID;
+        await baserow(`/api/database/rows/table/${table}/${id}/`, { method: "DELETE" });
+        return send(res, 200, { ok: true, datos: await loadDatos() });
+      }
       if (action === "revisar-solicitud") return send(res, 200, await revisarSolicitud(body));
     }
     return send(res, 404, { error: "Acción del panel no encontrada." });

@@ -1,0 +1,8 @@
+{
+  "buildCommand": "node scripts/build.js",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/panel.js": { "includeFiles": "assets/ine.json" },
+    "api/fiestas.js": { "includeFiles": "assets/ine.json" }
+  }
+}
