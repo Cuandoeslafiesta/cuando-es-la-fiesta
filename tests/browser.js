@@ -67,6 +67,12 @@ if (demo) {
         contentType: "application/json",
       });
     });
+    const checkNav = async () => {
+      const nav = page.getByRole("navigation", {name:"Secciones"});
+      await nav.waitFor();
+      assert.deepEqual(await nav.getByRole("button").allTextContents(),
+        ["Explorar", "Por meses", "Publica tu fiesta"]);
+    };
     if (demo) {
       await page.goto("https://local.test/#explorar");
       await page.getByText(/Demostración · El panel/).waitFor();
@@ -86,6 +92,7 @@ if (demo) {
       return;
     }
     await page.goto("https://local.test/#publicar");
+    await checkNav();
     const fill = async (values) => {
       for (const [name, value] of Object.entries(values))
         await page.locator('[name="' + name + '"]').fill(value);
@@ -149,6 +156,7 @@ if (demo) {
     );
     await page.goto("https://local.test/#explorar");
     await page.getByText("Día de prueba", { exact: true }).first().waitFor();
+    await checkNav();
     assert.deepEqual(errors, []);
     console.log(
       "OK · solicitud y panel móvil, alta nacional y consulta en escritorio",
