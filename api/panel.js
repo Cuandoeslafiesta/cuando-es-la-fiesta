@@ -1402,6 +1402,28 @@ async function revisarSolicitud(body) {
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
+async function importarCandidatas2027(req) {
+  const candidatas = require("./_candidatas2027.json");
+  const rows = await getRows(FIESTAS_TABLE_ID);
+  const existing = new Set(rows.map((row) => {
+    const fiesta = normalizeFiesta(row);
+    return norm(fiesta.name) + "|" + norm(fiesta.municipio);
+  }));
+  const created = [], skipped = [], errors = [];
+  for (const form of candidatas) {
+    const key = norm(form.name) + "|" + norm(form.municipio);
+    if (existing.has(key)) { skipped.push(form.name); continue; }
+    try {
+      const result = await guardarFiesta({ form, modo: "borrador" }, req, "borrador");
+      created.push({ id: result.fiesta.id, name: result.fiesta.name });
+      existing.add(key);
+    } catch (err) {
+      errors.push({ name: form.name, error: err.message || "Error al guardar" });
+    }
+  }
+  return { ok: errors.length === 0, total: candidatas.length, created, skipped, errors, datos: await loadDatos() };
+}
+
 module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
@@ -1458,6 +1480,7 @@ module.exports = async function handler(req, res) {
       }
       const body = await readBody(req);
       if (action === "importar-solicitudes") return send(res,200,await importRequests(body));
+      if (action === "importar-candidatas-2027") return send(res,200,await importarCandidatas2027(req));
       if (action === "reenviar-aviso") {
         const row = (await getRows(SOLICITUDES_TABLE_ID)).find(item=>item.id===body.id);
         if (!row) throw httpError(404,"Solicitud no encontrada.");
