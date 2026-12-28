@@ -1,4 +1,4 @@
-// Panel privado visual de «¿Cuándo es la fiesta de…?» para la web pública.
+// Panel privado visual de «¿Cuándo es la fiesta de?» para la web pública.
 //
 // Este archivo va en la raíz del repositorio público (carpeta `api/`), junto
 // a `api/fiestas.js`. Vercel lo convierte en el endpoint /api/panel.
