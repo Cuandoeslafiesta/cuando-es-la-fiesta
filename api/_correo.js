@@ -17,10 +17,10 @@ async function notificar(solicitud, estado) {
       subject,
       text: nueva
         ? subject +
-          ". Revisa la solicitud en el panel privado de ¿Cuándo es la fiesta de…?"
+          ". Revisa la solicitud en el panel privado de ¿Cuándo es la fiesta de?"
         : "Tu solicitud #" +
           solicitud.id +
-          " en ¿Cuándo es la fiesta de…? ha sido " +
+          " en ¿Cuándo es la fiesta de? ha sido " +
           estado +
           ". Si necesitas más información, responde a este mensaje.",
     });

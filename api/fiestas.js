@@ -1,4 +1,4 @@
-// Función de Vercel de la web pública «¿Cuándo es la fiesta de…?».
+// Función de Vercel de la web pública «¿Cuándo es la fiesta de?».
 //
 // Este archivo va en la raíz del repositorio público (carpeta `api/`), junto
 // al index.html. Vercel lo convierte en el endpoint /api/fiestas.
