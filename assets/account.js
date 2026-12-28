@@ -17,7 +17,7 @@ export async function membership(client,user){
 const escape=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt()+";")
 const contact="cuandoeslafiestade@gmail.com"
 const notice=`<details><summary>Privacidad y derechos</summary>
-<p>Responsable del tratamiento: Heaclef Diaz, Olías del Rey, Toledo, España. Servicio ¿Cuándo es la fiesta de…? · <a href="mailto:${contact}">${contact}</a>.</p>
+<p>Responsable del tratamiento: Heaclef Diaz, Olías del Rey, Toledo, España. Servicio ¿Cuándo es la fiesta de? · <a href="mailto:${contact}">${contact}</a>.</p>
 <p>Cuenta opcional. Base44 gestiona el acceso, la verificación y la recuperación de contraseña. Utilizamos el correo, un identificador técnico y, si corresponde, el plan y su vigencia para prestar el servicio solicitado (art. 6.1.b RGPD). No usamos el alta para publicidad.</p>
 <p>La sesión utiliza almacenamiento del navegador. Sin cuenta, tus preferencias quedan en este navegador hasta borrarlas. Con cuenta, la agenda local dura esta sesión de pestaña. Solo si pulsas «Guardar favoritas en mi cuenta» se guardan sus identificadores en Base44 hasta que los borres o se suprima la cuenta. Las visitas y gustos no se sincronizan. No uses un equipo compartido sin cerrar sesión.</p>
 <p>La ubicación es opcional, con tu permiso (art. 6.1.a RGPD). Se calcula la distancia en el dispositivo. Puedes quitar la ubicación y revocar el permiso en el navegador. Los calendarios y archivos descargados quedan bajo tu control.</p>
