@@ -11,3 +11,19 @@ function showBtn(){
 if(/iphone|ipad/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches) addEventListener('load',showBtn);
 addEventListener('offline',()=>{const d=document.createElement('div');d.id='pwa-off';d.textContent='Sin conexión: puede que la información no esté actualizada.';d.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9999;background:#ffe69a;text-align:center;padding:8px;font:600 14px system-ui';document.body.appendChild(d)});
 addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
+// Cinta de fiestas cercanas: sustituye los nombres fijos por las próximas en fecha.
+(async()=>{try{
+ const r=await fetch('/api/fiestas?year='+new Date().getFullYear()); if(!r.ok) return;
+ const d=await r.json(); const list=(d.fiestas||d||[]).filter(f=>f&&(f.name||f.nombre));
+ const now=new Date(); const scored=list.map(f=>{
+   const m=f.month||f.mes, day=f.day||f.dia; if(!m||!day) return null;
+   let dt=new Date(now.getFullYear(),m-1,day); if(dt<now) dt=new Date(now.getFullYear()+1,m-1,day);
+   return {name:f.name||f.nombre,dt};
+ }).filter(Boolean).sort((a,b)=>a.dt-b.dt).slice(0,12);
+ if(!scored.length) return;
+ const names=scored.map(s=>s.name);
+ const apply=()=>{const el=document.querySelector('.marquee'); if(!el) return false;
+   el.querySelectorAll('span').forEach(sp=>{sp.innerHTML=names.map(n=>'<span>'+n.replace(/</g,'&lt;')+'</span>').join('<span>✦</span>')});
+   return true};
+ if(!apply()){const iv=setInterval(()=>{if(apply())clearInterval(iv)},500); setTimeout(()=>clearInterval(iv),10000)}
+}catch(e){}})();
