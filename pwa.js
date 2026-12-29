@@ -53,8 +53,8 @@ const place=()=>{const inp=[...document.querySelectorAll('input')].find(i=>/TOLE
 if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTimeout(()=>clearInterval(iv),10000)}
 sec.querySelector('#cerca').onclick=()=>{
  const res=sec.querySelector('#cerca-res');res.textContent='Buscando tu ubicación…';
- navigator.geolocation.getCurrentPosition(async pos=>{
-  const {latitude:la,longitude:lo}=pos.coords;
+ const timer=setTimeout(()=>{res.innerHTML='No llegó tu ubicación. Elige tu provincia: <select id="cerca-prov" style="padding:10px;border-radius:10px">'+Object.keys(CAP).sort().map(p=>'<option>'+p+'</option>').join('')+'</select> <button id="cerca-go" style="padding:10px 16px;border-radius:999px;border:0;background:#0b6e7f;color:#fff;font-weight:700">Ver</button>';res.querySelector('#cerca-go').onclick=()=>show(CAP[res.querySelector('#cerca-prov').value])},8000);
+ const show=async c=>{clearTimeout(timer);const la=c[0],lo=c[1];
   const d=await (await fetch('/api/fiestas?year='+new Date().getFullYear())).json();
   const now=new Date(),hoy=new Date(now.getFullYear(),now.getMonth(),now.getDate());
   const dist=(a,b)=>{const R=6371,t=x=>x*Math.PI/180;const h=Math.sin(t(b[0]-a[0])/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(t(b[1]-a[1])/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
@@ -63,7 +63,8 @@ sec.querySelector('#cerca').onclick=()=>{
    .filter(x=>(x.dt-hoy)/864e5<=7&&x.km<=150).sort((a,b)=>a.km-b.km).slice(0,6);
   res.innerHTML=list.length?list.map(x=>'<div style="background:var(--surface,#222);border-radius:16px;padding:14px;margin:8px 0"><b>'+x.f.nombre+'</b> · '+x.dt.toLocaleDateString('es-ES',{day:'numeric',month:'long'})+' · a unos '+x.km+' km</div>').join('')
    :'<p>No hay fiestas publicadas esta semana a menos de 150 km. Mira las más cercanas en la cinta amarilla.</p>';
- },()=>{res.textContent='No pudimos obtener tu ubicación. Actívala en el navegador para ver fiestas cerca de ti.'},{timeout:10000,maximumAge:600000});
+ };
+ navigator.geolocation.getCurrentPosition(pos=>show([pos.coords.latitude,pos.coords.longitude]),()=>{clearTimeout(timer);res.textContent='Ubicación no disponible. Pulsa de nuevo y elige tu provincia.'},{timeout:8000,maximumAge:600000});
 };
 // Sello verificada en tarjetas con fecha confirmada
 const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
