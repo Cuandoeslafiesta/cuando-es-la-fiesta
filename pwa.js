@@ -60,9 +60,9 @@ sec.querySelector('#cerca').onclick=()=>{
   const dist=(a,b)=>{const R=6371,t=x=>x*Math.PI/180;const h=Math.sin(t(b[0]-a[0])/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(t(b[1]-a[1])/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
   const list=(d.fiestas||[]).map(f=>{let dt=new Date(hoy.getFullYear(),+f.mes-1,+f.dia);if(dt<hoy)dt=new Date(hoy.getFullYear()+1,+f.mes-1,+f.dia);
    const cap=CAP[f.provincia]||CAP[f.comunidad];return{f,dt,km:cap?Math.round(dist([la,lo],cap)):9999}})
-   .filter(x=>(x.dt-hoy)/864e5<=7&&x.km<=150).sort((a,b)=>a.km-b.km).slice(0,6);
+   .filter(x=>(x.dt-hoy)/864e5<=7&&x.km<=100).sort((a,b)=>a.km-b.km).slice(0,6);
   res.innerHTML=list.length?list.map(x=>'<div style="background:var(--surface,#222);border-radius:16px;padding:14px;margin:8px 0"><b>'+x.f.nombre+'</b> · '+x.dt.toLocaleDateString('es-ES',{day:'numeric',month:'long'})+' · a unos '+x.km+' km</div>').join('')
-   :'<p>No hay fiestas publicadas esta semana a menos de 150 km. Mira las más cercanas en la cinta amarilla.</p>';
+   :'<p>No hay fiestas publicadas esta semana a menos de 100 km. Mira las más cercanas en la cinta amarilla.</p>';
  };
  navigator.geolocation.getCurrentPosition(pos=>show([pos.coords.latitude,pos.coords.longitude]),()=>{clearTimeout(timer);res.textContent='Ubicación no disponible. Pulsa de nuevo y elige tu provincia.'},{timeout:8000,maximumAge:600000});
 };
