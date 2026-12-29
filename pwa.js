@@ -2,10 +2,10 @@ if('serviceWorker' in navigator && !location.hash.includes('panel')) navigator.s
 let deferred=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;showBtn()});
 function showBtn(){
- if(localStorage.getItem('pwa-no')||matchMedia('(display-mode: standalone)').matches) return;
+ const no=+localStorage.getItem('pwa-no')||0; if((no&&Date.now()-no<30*864e5)||matchMedia('(display-mode: standalone)').matches) return;
  const b=document.createElement('button');b.textContent='Instalar aplicación';
  b.style.cssText='position:fixed;right:16px;bottom:76px;z-index:9999;background:#0b2a5b;color:#fff;border:0;border-radius:999px;padding:12px 18px;font:700 15px system-ui;box-shadow:0 4px 16px rgba(0,0,0,.25)';
- b.onclick=async()=>{if(deferred){deferred.prompt();const r=await deferred.userChoice;if(r.outcome!=='accepted')localStorage.setItem('pwa-no','1');b.remove()}else{alert('En iPhone: toca Compartir y luego «Añadir a pantalla de inicio».')}};
+ b.onclick=async()=>{if(deferred){deferred.prompt();const r=await deferred.userChoice;if(r.outcome!=='accepted')localStorage.setItem('pwa-no',String(Date.now()));b.remove()}else{alert('En iPhone: toca Compartir y luego «Añadir a pantalla de inicio».')}};
  document.body.appendChild(b);
 }
 if(/iphone|ipad/i.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches) addEventListener('load',showBtn);
