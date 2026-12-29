@@ -31,3 +31,8 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
 (()=>{const st=document.createElement('style');st.textContent='body,p,li,span,div{text-transform:none}h1,h2,h3,h4,button,.font-display{text-transform:uppercase}';document.head.appendChild(st)})();
 // Estadísticas de visitas (Vercel Analytics, sin cookies).
 (()=>{if(location.hash.includes('panel'))return;const s=document.createElement('script');s.defer=true;s.src='/_vercel/insights/script.js';document.head.appendChild(s)})();
+// Foto de portada elegida por Heaclef en su panel (ficha PORTADA PRINCIPAL).
+(async()=>{try{const r=await fetch('/api/portada');const d=await r.json();if(!d.url)return;
+ const apply=()=>{const img=[...document.images].find(i=>i.src.includes('feria-abril'));if(img){img.src=d.url;return true}return false};
+ if(!apply()){const iv=setInterval(()=>{if(apply())clearInterval(iv)},500);setTimeout(()=>clearInterval(iv),10000)}
+}catch(e){}})();
