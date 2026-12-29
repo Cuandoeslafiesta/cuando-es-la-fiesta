@@ -36,3 +36,9 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
  const apply=()=>{const img=[...document.images].find(i=>i.src.includes('feria-abril'));if(img){img.src=d.url;return true}return false};
  if(!apply()){const iv=setInterval(()=>{if(apply())clearInterval(iv)},500);setTimeout(()=>clearInterval(iv),10000)}
 }catch(e){}})();
+// Botón compartir la app.
+(()=>{if(location.hash.includes('panel'))return;const b=document.createElement('button');b.textContent='↗ Compartir la app';
+b.style.cssText='position:fixed;right:16px;bottom:16px;z-index:9999;background:#c1272d;color:#fff;border:0;border-radius:999px;padding:14px 20px;font-weight:800;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer';
+b.onclick=async()=>{const data={title:'¿Cuándo es la fiesta de?',text:'Todas las fiestas de España, que no se te pase ninguna',url:'https://cuando-es-la-fiesta.vercel.app/'};
+ if(navigator.share){try{await navigator.share(data)}catch(e){}}else{await navigator.clipboard.writeText(data.url);b.textContent='✓ Enlace copiado';setTimeout(()=>b.textContent='↗ Compartir la app',2000)}};
+document.body.appendChild(b)})();
