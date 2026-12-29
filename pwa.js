@@ -44,3 +44,28 @@ b.onclick=async()=>{const data={title:'¿Cuándo es la fiesta de?',text:'Todas l
 let sx=null;b.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
 b.addEventListener('touchmove',e=>{if(sx!==null&&Math.abs(e.touches[0].clientX-sx)>60){b.style.transition='transform .3s,opacity .3s';b.style.transform='translateX(120%)';b.style.opacity='0';setTimeout(()=>b.remove(),320);sx=null}},{passive:true});
 document.body.appendChild(b)})();
+// Fase 1: fiestas cerca de ti + sello fecha verificada.
+(()=>{if(location.hash.includes('panel'))return;
+const CAP={'Toledo':[39.86,-4.02],'Madrid':[40.42,-3.7],'Sevilla':[37.39,-5.99],'Valencia':[39.47,-0.38],'Alicante':[38.35,-0.48],'Zaragoza':[41.65,-0.89],'Cantabria':[43.46,-3.81],'Illes Balears':[39.57,2.65],'Santa Cruz de Tenerife':[28.47,-16.25],'Las Palmas':[28.12,-15.43],'Cádiz':[36.53,-6.29],'Córdoba':[37.88,-4.77],'Huelva':[37.26,-6.95],'Navarra':[42.81,-1.64],'Murcia':[37.99,-1.13],'Pontevedra':[42.43,-8.64],'A Coruña':[43.36,-8.4],'Asturias':[43.36,-5.85],'León':[42.6,-5.57],'Salamanca':[40.97,-5.66],'Cáceres':[39.47,-6.37],'Badajoz':[38.88,-6.97],'Albacete':[38.99,-1.86],'Ciudad Real':[38.98,-3.93],'Cuenca':[40.07,-2.13],'Guadalajara':[40.63,-3.17],'Segovia':[40.95,-4.11],'Ávila':[40.65,-4.7],'Burgos':[42.34,-3.7],'Palencia':[42.01,-4.53],'Valladolid':[41.65,-4.72],'Zamora':[41.5,-5.74],'Soria':[41.76,-2.47],'La Rioja':[42.47,-2.45],'Álava':[42.85,-2.67],'Bizkaia':[43.26,-2.93],'Gipuzkoa':[43.32,-1.98],'Barcelona':[41.39,2.17],'Girona':[41.98,2.82],'Lleida':[41.61,0.62],'Tarragona':[41.12,1.24],'Huesca':[42.14,-0.41],'Teruel':[40.35,-1.11],'Castellón':[39.99,-0.05],'Almería':[36.84,-2.46],'Granada':[37.18,-3.6],'Jaén':[37.77,-3.79],'Málaga':[36.72,-4.42],'Ourense':[42.34,-7.86],'Lugo':[43.01,-7.56]};
+const sec=document.createElement('section');sec.style.cssText='max-width:1100px;margin:28px auto;padding:0 16px';
+sec.innerHTML='<button id="cerca" style="width:100%;background:#0b6e7f;color:#fff;border:0;border-radius:999px;padding:16px;font-weight:800;font-size:17px;cursor:pointer">📍 Fiestas cerca de ti esta semana</button><div id="cerca-res" style="margin-top:14px"></div>';
+const place=()=>{const h=document.querySelector('h1');if(h&&h.parentNode){h.parentNode.parentNode.insertBefore(sec,h.parentNode.nextSibling);return true}return false};
+if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTimeout(()=>clearInterval(iv),10000)}
+sec.querySelector('#cerca').onclick=()=>{
+ const res=sec.querySelector('#cerca-res');res.textContent='Buscando tu ubicación…';
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  const {latitude:la,longitude:lo}=pos.coords;
+  const d=await (await fetch('/api/fiestas?year='+new Date().getFullYear())).json();
+  const now=new Date(),hoy=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  const dist=(a,b)=>{const R=6371,t=x=>x*Math.PI/180;const h=Math.sin(t(b[0]-a[0])/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(t(b[1]-a[1])/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+  const list=(d.fiestas||[]).map(f=>{let dt=new Date(hoy.getFullYear(),+f.mes-1,+f.dia);if(dt<hoy)dt=new Date(hoy.getFullYear()+1,+f.mes-1,+f.dia);
+   const cap=CAP[f.provincia]||CAP[f.comunidad];return{f,dt,km:cap?Math.round(dist([la,lo],cap)):9999}})
+   .filter(x=>(x.dt-hoy)/864e5<=7&&x.km<=150).sort((a,b)=>a.km-b.km).slice(0,6);
+  res.innerHTML=list.length?list.map(x=>'<div style="background:var(--surface,#222);border-radius:16px;padding:14px;margin:8px 0"><b>'+x.f.nombre+'</b> · '+x.dt.toLocaleDateString('es-ES',{day:'numeric',month:'long'})+' · a unos '+x.km+' km</div>').join('')
+   :'<p>No hay fiestas publicadas esta semana a menos de 150 km. Mira las más cercanas en la cinta amarilla.</p>';
+ },()=>{res.textContent='No pudimos obtener tu ubicación. Actívala en el navegador para ver fiestas cerca de ti.'});
+};
+// Sello verificada en tarjetas con fecha confirmada
+const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
+setInterval(seal,1500);seal();
+})();
