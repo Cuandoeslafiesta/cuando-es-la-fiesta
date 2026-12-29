@@ -29,3 +29,5 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
 }catch(e){}})();
 // Legibilidad: textos corridos en grafía normal, títulos y botones en mayúsculas.
 (()=>{const st=document.createElement('style');st.textContent='body,p,li,span,div{text-transform:none}h1,h2,h3,h4,button,.font-display{text-transform:uppercase}';document.head.appendChild(st)})();
+// Estadísticas de visitas (Vercel Analytics, sin cookies).
+(()=>{if(location.hash.includes('panel'))return;const s=document.createElement('script');s.defer=true;s.src='/_vercel/insights/script.js';document.head.appendChild(s)})();
