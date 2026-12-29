@@ -7,10 +7,11 @@ function build(out, env, ensayo=false) {
   fs.mkdirSync(dir, { recursive: true });
   if(!ensayo) for (const name of ["club-web.js","club.js","account.js","geo.json","customer.js"]) fs.rmSync(path.join(dir,name),{force:true});
   fs.copyFileSync("legal.html",path.join(out,"legal.html"));
+  for(const n of ["manifest.webmanifest","sw.js","pwa.js"]) fs.copyFileSync(n,path.join(out,n));
   fs.copyFileSync("node_modules/exceljs/dist/exceljs.min.js",path.join(dir,"exceljs.min.js"));
   for (const name of fs.readdirSync("assets")) {
     if (!ensayo && ["club-web.js","club.js","account.js","geo.json"].includes(name)) continue;
-    if (/\.(js|css|jpg)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
+    if (/\.(js|css|jpg|png)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
       fs.copyFileSync(path.join("assets", name), path.join(dir, name));
   }
   if(ensayo) require("esbuild").buildSync({entryPoints:["src/customer.js"],bundle:true,minify:true,format:"esm",outfile:path.join(dir,"customer.js")});
