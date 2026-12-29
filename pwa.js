@@ -63,7 +63,7 @@ sec.querySelector('#cerca').onclick=()=>{
    .filter(x=>(x.dt-hoy)/864e5<=7&&x.km<=150).sort((a,b)=>a.km-b.km).slice(0,6);
   res.innerHTML=list.length?list.map(x=>'<div style="background:var(--surface,#222);border-radius:16px;padding:14px;margin:8px 0"><b>'+x.f.nombre+'</b> · '+x.dt.toLocaleDateString('es-ES',{day:'numeric',month:'long'})+' · a unos '+x.km+' km</div>').join('')
    :'<p>No hay fiestas publicadas esta semana a menos de 150 km. Mira las más cercanas en la cinta amarilla.</p>';
- },()=>{res.textContent='No pudimos obtener tu ubicación. Actívala en el navegador para ver fiestas cerca de ti.'});
+ },()=>{res.textContent='No pudimos obtener tu ubicación. Actívala en el navegador para ver fiestas cerca de ti.'},{timeout:10000,maximumAge:600000});
 };
 // Sello verificada en tarjetas con fecha confirmada
 const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
