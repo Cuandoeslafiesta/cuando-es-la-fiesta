@@ -41,4 +41,6 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
 b.style.cssText='position:fixed;right:16px;bottom:16px;z-index:9999;background:#c1272d;color:#fff;border:0;border-radius:999px;padding:14px 20px;font-weight:800;font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.35);cursor:pointer';
 b.onclick=async()=>{const data={title:'¿Cuándo es la fiesta de?',text:'Todas las fiestas de España, que no se te pase ninguna',url:'https://cuando-es-la-fiesta.vercel.app/'};
  if(navigator.share){try{await navigator.share(data)}catch(e){}}else{await navigator.clipboard.writeText(data.url);b.textContent='✓ Enlace copiado';setTimeout(()=>b.textContent='↗ Compartir la app',2000)}};
+let sx=null;b.addEventListener('touchstart',e=>sx=e.touches[0].clientX,{passive:true});
+b.addEventListener('touchmove',e=>{if(sx!==null&&Math.abs(e.touches[0].clientX-sx)>60){b.style.transition='transform .3s,opacity .3s';b.style.transform='translateX(120%)';b.style.opacity='0';setTimeout(()=>b.remove(),320);sx=null}},{passive:true});
 document.body.appendChild(b)})();
