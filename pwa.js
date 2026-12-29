@@ -17,7 +17,7 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
  const d=await r.json(); const list=(d.fiestas||d||[]).filter(f=>f&&(f.name||f.nombre));
  const now=new Date(); const scored=list.map(f=>{
    const m=f.month||f.mes, day=f.day||f.dia; if(!m||!day) return null;
-   let dt=new Date(now.getFullYear(),m-1,day); if(dt<now) dt=new Date(now.getFullYear()+1,m-1,day);
+   let dt=new Date(now.getFullYear(),m-1,day); const hoy=new Date(now.getFullYear(),now.getMonth(),now.getDate()); if(dt<hoy) dt=new Date(now.getFullYear()+1,m-1,day);
    return {name:f.name||f.nombre,dt};
  }).filter(Boolean).sort((a,b)=>a.dt-b.dt).slice(0,12);
  if(!scored.length) return;
