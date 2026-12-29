@@ -70,3 +70,5 @@ sec.querySelector('#cerca').onclick=()=>{
 const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
 setInterval(seal,1500);seal();
 })();
+// Separar pastilla FALTAN de La próxima gran fiesta
+setInterval(()=>{document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/^FALTAN \d+ D/.test(el.textContent.trim())&&!el.dataset.sep){el.dataset.sep=1;el.style.marginTop='14px';el.style.display='inline-block'}})},1200);
