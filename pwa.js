@@ -27,3 +27,5 @@ addEventListener('online',()=>document.getElementById('pwa-off')?.remove());
    return true};
  if(!apply()){const iv=setInterval(()=>{if(apply())clearInterval(iv)},500); setTimeout(()=>clearInterval(iv),10000)}
 }catch(e){}})();
+// Legibilidad: textos corridos en grafía normal, títulos y botones en mayúsculas.
+(()=>{const st=document.createElement('style');st.textContent='body,p,li,span,div{text-transform:none}h1,h2,h3,h4,button,.font-display{text-transform:uppercase}';document.head.appendChild(st)})();
