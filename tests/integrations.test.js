@@ -114,7 +114,7 @@ test("metadatos de tipos, enlaces y opciones insuficientes", () => {
   );
 });
 test("la salida pública contiene solo HTML y recursos estáticos", () => {
-  assert.deepEqual(fs.readdirSync("dist").sort(), ["assets", "index.html","legal.html"]);
+  assert.deepEqual(fs.readdirSync("dist").sort(), ["assets", "index.html","legal.html","manifest.webmanifest","pwa.js","sw.js"]);
   const legal=fs.readFileSync("dist/legal.html","utf8");
   assert.match(legal,/Heaclef Diaz/);
   assert.match(legal,/No se solicitan transferencias/);
