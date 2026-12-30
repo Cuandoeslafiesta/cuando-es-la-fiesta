@@ -70,5 +70,5 @@ sec.querySelector('#cerca').onclick=()=>{
 const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
 setInterval(seal,1500);seal();
 })();
-// Pastilla FALTA a la esquina derecha
-setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t)){el.textContent=t.replace(/faltan 1 días/i,'Falta 1 día');let c=el.parentElement;while(c&&c.offsetWidth<320)c=c.parentElement;if(c)c.style.position='relative';el.style.setProperty('position','absolute','important');el.style.setProperty('top','18px','important');el.style.setProperty('right','18px','important');el.style.setProperty('left','auto','important')}})},800);
+// Pastilla FALTA junto a la roja
+setInterval(()=>{const red=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&/próxima gran fiesta/i.test(e.textContent));document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t)&&!el.dataset.ok){el.dataset.ok=1;el.textContent=t.replace(/faltan 1 días/i,'Falta 1 día');if(red){const pill=red.closest('span,div')||red;pill.parentElement.insertBefore(el,pill.nextSibling);el.style.cssText+=';position:static!important;margin-left:10px!important;vertical-align:middle'}}})},800);
