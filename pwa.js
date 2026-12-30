@@ -71,4 +71,4 @@ const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children
 setInterval(seal,1500);seal();
 })();
 // Pastilla FALTA a la esquina derecha
-setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(/^FALTAN? [0-9]+ D/.test(t)&&el.children.length===0){el.textContent=t.replace('FALTAN 1 DÍAS','FALTA 1 DÍA');let c=el.parentElement;while(c&&c.offsetWidth<320)c=c.parentElement;if(c)c.style.position='relative';el.style.setProperty('position','absolute','important');el.style.setProperty('top','18px','important');el.style.setProperty('right','18px','important');el.style.setProperty('left','auto','important')}})},800);
+setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/FALTAN? [0-9]+ D/.test(t)){el.textContent=t.replace('FALTAN 1 DÍAS','FALTA 1 DÍA');let c=el.parentElement;while(c&&c.offsetWidth<320)c=c.parentElement;if(c)c.style.position='relative';el.style.setProperty('position','absolute','important');el.style.setProperty('top','18px','important');el.style.setProperty('right','18px','important');el.style.setProperty('left','auto','important')}})},800);
