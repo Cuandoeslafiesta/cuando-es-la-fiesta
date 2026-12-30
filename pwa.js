@@ -83,3 +83,6 @@ sec.querySelectorAll('[data-fiesta]').forEach(r=>r.onclick=()=>{const inp=[...do
 const place=()=>{const inp=[...document.querySelectorAll('input')].find(i=>/TOLEDO/i.test(i.placeholder||''));const t=inp&&inp.closest('section,div');if(t&&t.parentNode){t.parentNode.insertBefore(sec,t);return true}return false};
 if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTimeout(()=>clearInterval(iv),10000)}
 }catch(e){}})();
+
+// Selector de años: solo año actual y 24 meses por delante
+(function(){const fix=()=>{const y=new Date().getFullYear();document.querySelectorAll('select').forEach(s=>{[...s.options].forEach(o=>{const v=parseInt(o.value||o.textContent);if(v>=2020&&v<=2100&&(v<y||v>y+2))o.remove()})})};setInterval(fix,1000);fix()})();
