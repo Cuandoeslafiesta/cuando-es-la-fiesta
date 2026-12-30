@@ -71,4 +71,13 @@ const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children
 setInterval(seal,1500);seal();
 })();
 // Ocultar pastilla amarilla que tapaba la roja
-setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t))el.style.setProperty('display','none','important')})},800);
+setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t))el.style.setProperty('display','none','important')})},800);// Sección cuenta regresiva fiestas más próximas
+(async()=>{if(location.hash.includes('panel')||document.getElementById('cuenta-regresiva'))return;
+try{const d=await(await fetch('/api/fiestas?year='+new Date().getFullYear())).json();
+const hoy=new Date();hoy.setHours(0,0,0,0);
+const list=(d.fiestas||[]).map(f=>{let dt=new Date(hoy.getFullYear(),+f.mes-1,+f.dia);if(dt<hoy)dt=new Date(hoy.getFullYear()+1,+f.mes-1,+f.dia);return{f,dt,dias:Math.round((dt-hoy)/864e5)}}).sort((a,b)=>a.dias-b.dias).slice(0,5);
+const sec=document.createElement('section');sec.id='cuenta-regresiva';sec.style.cssText='max-width:1100px;margin:24px auto;padding:0 16px';
+sec.innerHTML='<h2 style="font-size:28px;margin:0 0 14px">⏳ Cuenta regresiva</h2>'+list.map(x=>'<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--surface,#1c1c1c);border-radius:18px;padding:16px;margin:10px 0"><div><b style="font-size:18px">'+x.f.nombre+'</b><br><span style="opacity:.8">'+x.dt.toLocaleDateString('es-ES',{day:'numeric',month:'long'})+'</span></div><span style="background:#f2b705;color:#111;font-weight:800;border-radius:999px;padding:10px 16px;white-space:nowrap">'+(x.dias===0?'¡Es hoy!':x.dias===1?'Falta 1 día':'Faltan '+x.dias+' días')+'</span></div>').join('');
+const place=()=>{const m=document.querySelector('.marquee');const t=m&&m.closest('div');if(t&&t.parentNode){t.parentNode.insertBefore(sec,t.nextSibling);return true}return false};
+if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTimeout(()=>clearInterval(iv),10000)}
+}catch(e){}})();
