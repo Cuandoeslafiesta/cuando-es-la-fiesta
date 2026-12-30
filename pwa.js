@@ -71,7 +71,7 @@ const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children
 setInterval(seal,1500);seal();
 })();
 // Ocultar pastilla amarilla que tapaba la roja
-setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t))el.style.setProperty('display','none','important')})},800);// Sección cuenta regresiva fiestas más próximas
+setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t)&&!el.closest('#cuenta-regresiva'))el.style.setProperty('display','none','important')})},800);// Sección cuenta regresiva fiestas más próximas
 (async()=>{if(location.hash.includes('panel')||document.getElementById('cuenta-regresiva'))return;
 try{const d=await(await fetch('/api/fiestas?year='+new Date().getFullYear())).json();
 const hoy=new Date();hoy.setHours(0,0,0,0);
