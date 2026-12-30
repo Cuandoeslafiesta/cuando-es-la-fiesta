@@ -70,5 +70,5 @@ sec.querySelector('#cerca').onclick=()=>{
 const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/Fecha \d{4} confirmada/.test(el.textContent)&&!el.dataset.v){el.dataset.v=1;el.textContent+=' · ✓ Verificada'}});
 setInterval(seal,1500);seal();
 })();
-// Separar pastilla FALTAN de La próxima gran fiesta
-setInterval(()=>{document.querySelectorAll('span,div').forEach(el=>{if(el.children.length===0&&/^FALTAN \d+ D/.test(el.textContent.trim())&&!el.dataset.sep){el.dataset.sep=1;el.textContent=el.textContent.replace('FALTAN 1 DÍAS','FALTA 1 DÍA');let card=el.parentElement;while(card&&card.offsetWidth<320)card=card.parentElement;if(card)card.style.position='relative';el.style.position='absolute';el.style.top='18px';el.style.right='18px';el.style.zIndex='5'}})},1200);
+// Pastilla FALTA a la esquina derecha
+setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(/^FALTAN? [0-9]+ D/.test(t)&&el.children.length===0){el.textContent=t.replace('FALTAN 1 DÍAS','FALTA 1 DÍA');let c=el.parentElement;while(c&&c.offsetWidth<320)c=c.parentElement;if(c)c.style.position='relative';el.style.setProperty('position','absolute','important');el.style.setProperty('top','18px','important');el.style.setProperty('right','18px','important');el.style.setProperty('left','auto','important')}})},800);
