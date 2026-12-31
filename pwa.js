@@ -142,13 +142,13 @@ function crearBarra(){
  const buscador=document.querySelector('input[aria-label="Buscar fiesta en el panel web"]');
  if(!buscador||document.getElementById('panel-filtros-extra'))return !!document.getElementById('panel-filtros-extra');
  bar=document.createElement('div');bar.id='panel-filtros-extra';
- bar.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0;padding:12px;background:#fff8e6;border:2px solid #f0c94a;border-radius:16px';
- const titulo=document.createElement('div');titulo.textContent='🔎 Filtros combinables';titulo.style.cssText='grid-column:1/-1;font-weight:900;font-size:17px';bar.appendChild(titulo);
+ bar.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0;padding:12px;background:#fff3d6;color:#0b2a5b;border:2px solid #d9a400;border-radius:16px';
+ const titulo=document.createElement('div');titulo.textContent='🔎 Filtros combinables';titulo.style.cssText='grid-column:1/-1;font-weight:900;font-size:18px;color:#0b2a5b';bar.appendChild(titulo);
  const defs=[['orden','Ordenar por',[['defecto','Orden actual'],['fecha-asc','Fecha: antes → después'],['fecha-desc','Fecha: después → antes'],['az','Alfabeto A-Z'],['za','Alfabeto Z-A']]],['mes','Mes',MESES.map((m,i)=>[String(i+1),m])],['tipo','Tipo de fiesta',[]],['comunidad','Comunidad',[]],['provincia','Provincia',[]],['municipio','Municipio',[]],['ambito','Ámbito',AMBITOS.map(a=>[a,a])],['fechaEstado','Estado de la fecha',[['confirmada','✓ Confirmada'],['prevista','Prevista'],['pendiente','⏳ Pendiente']]],['imagen','Imagen',[['si','Con imagen'],['no','Sin imagen']]],['pdf','Programa PDF',[['si','Con PDF'],['no','Sin PDF']]],['destacada','Destacada',[['si','★ Destacada'],['no','No destacada']]]];
  defs.forEach(([clave,etiqueta,ops])=>{
-  const lab=document.createElement('label');lab.style.cssText='display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:13px';lab.textContent=etiqueta;
+  const lab=document.createElement('label');lab.style.cssText='display:flex;flex-direction:column;gap:4px;font-weight:900;font-size:14px;color:#0b2a5b';lab.textContent=etiqueta;
   const sel=document.createElement('select');sel.id='panel-filtro-'+clave;sel.setAttribute('aria-label',etiqueta);
-  sel.style.cssText='padding:10px;border-radius:10px;border:1px solid #bbb;background:#fff;font-weight:700;min-height:44px';
+  sel.style.cssText='padding:10px;border-radius:10px;border:2px solid #0b2a5b;background:#ffffff;color:#0b2a5b;font-weight:800;font-size:16px;min-height:48px';
   if(clave!=='orden'){const o=document.createElement('option');o.value='';o.textContent='Todos';sel.appendChild(o);}
   ops.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o);});
   sel.value=estado[clave];
@@ -159,7 +159,7 @@ function crearBarra(){
  limpiar.style.cssText='align-self:end;padding:11px;border-radius:999px;border:0;background:#0b2a5b;color:#fff;font-weight:900;cursor:pointer;min-height:44px';
  limpiar.onclick=()=>{Object.keys(estado).forEach(k=>estado[k]=k==='orden'?'defecto':'');Object.entries(selects).forEach(([k,s])=>s.value=estado[k]);ultimaFirma='';aplicar();};
  bar.appendChild(limpiar);
- contador=document.createElement('div');contador.id='panel-filtros-contador';contador.style.cssText='grid-column:1/-1;font-weight:900';bar.appendChild(contador);
+ contador=document.createElement('div');contador.id='panel-filtros-contador';contador.style.cssText='grid-column:1/-1;font-weight:900;font-size:15px;color:#0b2a5b';bar.appendChild(contador);
  buscador.insertAdjacentElement('afterend',bar);
  return true;
 }
