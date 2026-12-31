@@ -1401,7 +1401,7 @@ async function revisarSolicitud(body) {
   return { ok:true, aviso:await notificar(solicitud,"aprobada"), fiesta:normalizeFiesta(saved), datos:await refreshAfterWrite() };
 }
 
-module.exports = async function handler(req, res) {
+async function aprobarPublicadas(body){const limite=Math.min(25,Math.max(1,Number(body?.limite)||20));const [fields,rows]=await Promise.all([getFields(FIESTAS_TABLE_ID),getRows(FIESTAS_TABLE_ID)]);const fieldsMap=fieldByNorm(fields);const candidatas=rows.map(row=>({row,fiesta:normalizeFiesta(row)})).filter(({fiesta})=>fiesta.name&&!fiesta.hidden&&fiesta.approvalStatus!=="aprobada");const tanda=candidatas.slice(0,limite);let aprobadas=0;const errores=[];for(const {row,fiesta} of tanda){try{const now=new Date().toISOString();let hash;try{hash=aprobacion.contentHash(fiestaContent(cleanForm({...fiesta,organizer:fiesta.organizer||"",hidden:false},{preserveTerritory:true}),{},row));}catch{hash=aprobacion.contentHash(aprobacion.snapshotFromRow(row));}let meta=aprobacion.metaFromRow(row,"Consejo")||aprobacion.normalizeMeta({});meta={...meta,status:"aprobada",approvedAt:now,approvedBy:aprobacion.RESPONSABLE,approvedHash:hash,revisionHash:hash,live:true,publishedAt:meta.publishedAt||now,publishedBy:meta.publishedBy||aprobacion.RESPONSABLE,publishedVersion:meta.publishedVersion||aprobacion.snapshotFromRow(row)};meta=aprobacion.addHistory(meta,"aprobada","Ficha ya publicada aprobada en bloque sin cambiar contenido ni visibilidad",now);const payload={};const write=(aliases,value,choices=[])=>{const field=findField(fieldsMap,aliases);if(field)setPayloadField(payload,field,value,choices);};write(aprobacion.FIELD_ALIASES.estado,"Aprobada",["Aprobada"]);write(aprobacion.FIELD_ALIASES.fechaHora,meta.approvedAt);write(aprobacion.FIELD_ALIASES.responsable,meta.approvedBy);write(aprobacion.FIELD_ALIASES.huella,meta.approvedHash);write(aprobacion.FIELD_ALIASES.versionPublicada,JSON.stringify(meta.publishedVersion));write(aprobacion.FIELD_ALIASES.historial,JSON.stringify(meta.history));write(aprobacion.FIELD_ALIASES.revisionPendiente,false);const consejoField=findField(fieldsMap,ALIASES.consejo);if(consejoField)payload[consejoField.name]=aprobacion.packMeta(String(row[consejoField.name]||""),meta);await updateRow(FIESTAS_TABLE_ID,row.id,payload);aprobadas++;}catch(e){errores.push({id:row.id,nombre:fiesta.name,error:e.message});}}return {ok:true,aprobadas,restantes:Math.max(0,candidatas.length-aprobadas),errores};} module.exports = async function handler(req, res) {
   try {
     const action = String(req.query?.action || "");
     // La app llama desde el dispositivo para mantener la cuota por visitante.
@@ -1465,7 +1465,7 @@ module.exports = async function handler(req, res) {
         if (!aviso) throw httpError(502,"Comprueba la configuración de Gmail y la dirección de contacto.");
         return send(res,200,{ok:true});
       }
-      if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar"));
+      if (action === "aprobar-ficha") return send(res, 200, await guardarFiesta(body, req, "aprobar")); if (action === "aprobar-publicadas") return send(res, 200, await aprobarPublicadas(body));
       if (action === "retirar-aprobacion") return send(res, 200, await guardarFiesta(body, req, "retirar"));
       if (action === "guardar-fiesta") return send(res, 200, await guardarFiesta(body,req));
       if (action === "duplicar-fiesta") {
