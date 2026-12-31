@@ -72,8 +72,8 @@ const seal=()=>document.querySelectorAll('span,div').forEach(el=>{if(el.children
 setInterval(seal,1500);seal();
 })();
 // Ocultar pastilla amarilla que tapaba la roja
-setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t)&&!el.closest('#cuenta-regresiva'))el.style.setProperty('display','none','important')})},800);// Sección cuenta regresiva fiestas más próximas
-(async()=>{if(location.hash.includes('panel')||document.getElementById('cuenta-regresiva'))return;
+setInterval(()=>{document.querySelectorAll('*').forEach(el=>{const t=el.textContent.trim();if(t.length<22&&/faltan? [0-9]+ d/i.test(t)&&(!el.closest('#cuenta-regresiva')&&!el.dataset.dias))el.style.setProperty('display','none','important')})},800);// Sección cuenta regresiva fiestas más próximas
+(async()=>{return;if(location.hash.includes('panel')||document.getElementById('cuenta-regresiva'))return;
 try{const d=await(await fetch('/api/fiestas?year='+new Date().getFullYear())).json();
 const hoy=new Date();hoy.setHours(0,0,0,0);
 const list=(d.fiestas||[]).map(f=>{let dt=new Date(hoy.getFullYear(),+f.mes-1,+f.dia);if(dt<hoy)dt=new Date(hoy.getFullYear()+1,+f.mes-1,+f.dia);return{f,dt,dias:Math.round((dt-hoy)/864e5)}}).sort((a,b)=>a.dias-b.dias).slice(0,5);
@@ -84,7 +84,7 @@ const place=()=>{const inp=[...document.querySelectorAll('input')].find(i=>/TOLE
 if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTimeout(()=>clearInterval(iv),10000)}
 }catch(e){}})();
 
-// Selector de años: solo año actual y 24 meses por delante
+(()=>{if(location.hash.includes('panel'))return;const f=()=>{document.querySelectorAll('span,div,p').forEach(el=>{if(el.children.length)return;const m=el.textContent.trim().match(/^(?:En (\d+) días?|¡Es hoy!)$/);if(!m)return;const n=m[1]==null?0:+m[1];el.dataset.dias='1';el.textContent=n===0?'¡Es hoy!':n===1?'Falta 1 día':'Faltan '+n+' días';el.style.cssText+=';background:#f6c453;color:#0B2A5B;border-radius:999px;padding:4px 12px;font-weight:800;display:inline-block'});};f();setInterval(f,1000)})(); // Selector de años: solo año actual y 24 meses por delante
 (function(){const fix=()=>{const y=new Date().getFullYear();document.querySelectorAll('select').forEach(s=>{[...s.options].forEach(o=>{const v=parseInt(o.value||o.textContent);if(v>=2020&&v<=2100&&(v<y||v>y+2))o.remove()})})};setInterval(fix,1000);fix()})();
 
 // Filtros combinables del panel (solo en #panel; no afecta a la web pública ni a guardar/publicar).
