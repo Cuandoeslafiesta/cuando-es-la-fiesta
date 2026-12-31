@@ -97,7 +97,7 @@ const AMBITOS=['Municipal','Regional','Nacional'];
 const COMUNIDAD={'Almería':'Andalucía','Cádiz':'Andalucía','Córdoba':'Andalucía','Granada':'Andalucía','Huelva':'Andalucía','Jaén':'Andalucía','Málaga':'Andalucía','Sevilla':'Andalucía','Huesca':'Aragón','Teruel':'Aragón','Zaragoza':'Aragón','Asturias':'Principado de Asturias','Illes Balears':'Illes Balears','Baleares':'Illes Balears','Las Palmas':'Canarias','Santa Cruz de Tenerife':'Canarias','Cantabria':'Cantabria','Albacete':'Castilla-La Mancha','Ciudad Real':'Castilla-La Mancha','Cuenca':'Castilla-La Mancha','Guadalajara':'Castilla-La Mancha','Toledo':'Castilla-La Mancha','Ávila':'Castilla y León','Burgos':'Castilla y León','León':'Castilla y León','Palencia':'Castilla y León','Salamanca':'Castilla y León','Segovia':'Castilla y León','Soria':'Castilla y León','Valladolid':'Castilla y León','Zamora':'Castilla y León','Barcelona':'Cataluña','Girona':'Cataluña','Lleida':'Cataluña','Tarragona':'Cataluña','Alicante/Alacant':'Comunitat Valenciana','Alicante':'Comunitat Valenciana','Castellón/Castelló':'Comunitat Valenciana','Castellón':'Comunitat Valenciana','Valencia/València':'Comunitat Valenciana','Valencia':'Comunitat Valenciana','Badajoz':'Extremadura','Cáceres':'Extremadura','A Coruña':'Galicia','Lugo':'Galicia','Ourense':'Galicia','Pontevedra':'Galicia','Madrid':'Comunidad de Madrid','Murcia':'Región de Murcia','Navarra':'Comunidad Foral de Navarra','Álava':'País Vasco','Araba':'País Vasco','Bizkaia':'País Vasco','Gipuzkoa':'País Vasco','La Rioja':'La Rioja','Ceuta':'Ceuta','Melilla':'Melilla'};
 const estado={orden:'defecto',mes:'',tipo:'',provincia:'',comunidad:'',municipio:'',ambito:'',fechaEstado:'',imagen:'',pdf:'',destacada:''};
 let datosApi={},bar=null,contador=null,selects={},aplicando=false,ultimaFirma='';
-const campo=(f,claves)=>{for(const k of claves){if(f&&f[k]!=null&&f[k]!=='')return f[k];}return '';};
+const campo=(f,claves)=>{for(const k of claves){let v=f&&f[k];if(v!=null&&v!==''){if(typeof v==='object')v=v.value||v.nombre||v.name||v.label||v.texto||'';if(v!=='')return v;}}return '';};
 fetch('/api/fiestas?year=2027').then(r=>r.json()).then(d=>{(d.fiestas||[]).forEach(f=>{datosApi[norm(f.nombre||f.name)]=f;});ultimaFirma='';aplicar();}).catch(()=>{});
 function tarjetas(){
  return [...document.querySelectorAll('article')].map(art=>{try{
@@ -105,7 +105,7 @@ function tarjetas(){
   const nombre=btn.getAttribute('aria-label').replace(/^Editar y previsualizar\s*/,'');
   const api=datosApi[norm(nombre)]||{};
   const texto=art.innerText||'';const lineas=texto.split('\n').map(s=>s.trim()).filter(Boolean);
-  const lugar=lineas.find(l=>l.includes('·')&&!/confirmada|festivo/i.test(l))||'';
+  const lugar=lineas.find(l=>l.includes('·')&&!/confirmada|festivo|revisión|publicada|pendiente|borrador|destacada/i.test(l))||'';
   const partes=lugar.split('·').map(s=>s.trim());
   const municipio=campo(api,['municipio','localidad','pueblo'])||partes[0]||'';
   const provincia=campo(api,['provincia'])||partes[1]||'';
