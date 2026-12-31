@@ -86,3 +86,112 @@ if(!place()){const iv=setInterval(()=>{if(place())clearInterval(iv)},600);setTim
 
 // Selector de años: solo año actual y 24 meses por delante
 (function(){const fix=()=>{const y=new Date().getFullYear();document.querySelectorAll('select').forEach(s=>{[...s.options].forEach(o=>{const v=parseInt(o.value||o.textContent);if(v>=2020&&v<=2100&&(v<y||v>y+2))o.remove()})})};setInterval(fix,1000);fix()})();
+
+// Filtros combinables del panel (solo en #panel; no afecta a la web pública ni a guardar/publicar).
+(()=>{
+if(!location.hash.includes('panel'))return;
+const norm=s=>(s||'').toString().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const TIPOS=['Patronal','Feria','Carnaval','Semana Santa','Romería','Fuego','Tradición','Histórica','Gastronómica','Religiosa','Música','Deportiva','Popular','Navidad','Cultural','Otra'];
+const AMBITOS=['Municipal','Regional','Nacional'];
+const COMUNIDAD={'Almería':'Andalucía','Cádiz':'Andalucía','Córdoba':'Andalucía','Granada':'Andalucía','Huelva':'Andalucía','Jaén':'Andalucía','Málaga':'Andalucía','Sevilla':'Andalucía','Huesca':'Aragón','Teruel':'Aragón','Zaragoza':'Aragón','Asturias':'Principado de Asturias','Illes Balears':'Illes Balears','Baleares':'Illes Balears','Las Palmas':'Canarias','Santa Cruz de Tenerife':'Canarias','Cantabria':'Cantabria','Albacete':'Castilla-La Mancha','Ciudad Real':'Castilla-La Mancha','Cuenca':'Castilla-La Mancha','Guadalajara':'Castilla-La Mancha','Toledo':'Castilla-La Mancha','Ávila':'Castilla y León','Burgos':'Castilla y León','León':'Castilla y León','Palencia':'Castilla y León','Salamanca':'Castilla y León','Segovia':'Castilla y León','Soria':'Castilla y León','Valladolid':'Castilla y León','Zamora':'Castilla y León','Barcelona':'Cataluña','Girona':'Cataluña','Lleida':'Cataluña','Tarragona':'Cataluña','Alicante/Alacant':'Comunitat Valenciana','Alicante':'Comunitat Valenciana','Castellón/Castelló':'Comunitat Valenciana','Castellón':'Comunitat Valenciana','Valencia/València':'Comunitat Valenciana','Valencia':'Comunitat Valenciana','Badajoz':'Extremadura','Cáceres':'Extremadura','A Coruña':'Galicia','Lugo':'Galicia','Ourense':'Galicia','Pontevedra':'Galicia','Madrid':'Comunidad de Madrid','Murcia':'Región de Murcia','Navarra':'Comunidad Foral de Navarra','Álava':'País Vasco','Araba':'País Vasco','Bizkaia':'País Vasco','Gipuzkoa':'País Vasco','La Rioja':'La Rioja','Ceuta':'Ceuta','Melilla':'Melilla'};
+const estado={orden:'defecto',mes:'',tipo:'',provincia:'',comunidad:'',municipio:'',ambito:'',fechaEstado:'',imagen:'',pdf:'',destacada:''};
+let datosApi={},bar=null,contador=null,selects={},aplicando=false,ultimaFirma='';
+const campo=(f,claves)=>{for(const k of claves){if(f&&f[k]!=null&&f[k]!=='')return f[k];}return '';};
+fetch('/api/fiestas?year=2027').then(r=>r.json()).then(d=>{(d.fiestas||[]).forEach(f=>{datosApi[norm(f.nombre||f.name)]=f;});ultimaFirma='';aplicar();}).catch(()=>{});
+function tarjetas(){
+ return [...document.querySelectorAll('article')].map(art=>{
+  const btn=art.querySelector('button[aria-label^="Editar y previsualizar"]');if(!btn)return null;
+  const nombre=btn.getAttribute('aria-label').replace(/^Editar y previsualizar\s*/,'');
+  const api=datosApi[norm(nombre)]||{};
+  const texto=art.innerText||'';const lineas=texto.split('\n').map(s=>s.trim()).filter(Boolean);
+  const lugar=lineas.find(l=>l.includes('·')&&!/confirmada|festivo/i.test(l))||'';
+  const partes=lugar.split('·').map(s=>s.trim());
+  const municipio=campo(api,['municipio','localidad','pueblo'])||partes[0]||'';
+  const provincia=campo(api,['provincia'])||partes[1]||'';
+  const comunidad=campo(api,['comunidad','comunidadAutonoma','region'])||COMUNIDAD[provincia]||'';
+  const tipo=campo(api,['tipo','tipoFiesta','categoria'])||TIPOS.find(t=>lineas.some(l=>norm(l)===norm(t)))||'';
+  const ambito=campo(api,['ambito','ámbito'])||AMBITOS.find(t=>lineas.some(l=>norm(l)===norm(t)))||'';
+  const fechaTexto=campo(api,['fechaTexto','fechas','fecha'])||lineas[lineas.length-1]||'';
+  let mes=parseInt(campo(api,['mes','month']))||0,dia=parseInt(campo(api,['dia','day']))||0;
+  if(!mes){const m=norm(fechaTexto).match(/(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)/);if(m){mes=MESES.findIndex(x=>norm(x)===m[1])+1;const antes=norm(fechaTexto).slice(0,m.index);const nums=antes.match(/\d+/g);dia=nums?parseInt(nums[nums.length-1]):1;}}
+  const anio=parseInt((fechaTexto.match(/20\d\d/)||[])[0])||2027;
+  const img=art.querySelector('img');const src=img?img.src:'';
+  const imagen=!!(campo(api,['imagen','cartel','foto','image'])||(src&&!/logo|placeholder|sin-imagen/i.test(src)));
+  const pdf=!!(campo(api,['pdf','programaPdf','programa','pdfUrl'])||/\bPDF\b/.test(texto));
+  const destacada=!!(api.destacada===true||api.destacada==='true'||/★\s*Destacada/i.test(texto));
+  let fechaEstado=norm(campo(api,['estadoFecha','fechaEstado','estadoDeFecha','confirmacion']));
+  if(!fechaEstado&&api.fechaConfirmada===true)fechaEstado='confirmada';
+  if(!fechaEstado&&api.confirmada===true)fechaEstado='confirmada';
+  if(!fechaEstado&&/provisional|previst/i.test(fechaTexto))fechaEstado='prevista';
+  if(/confirm/.test(fechaEstado))fechaEstado='confirmada';else if(/previst/.test(fechaEstado))fechaEstado='prevista';else if(/pendient/.test(fechaEstado))fechaEstado='pendiente';else if(fechaEstado)fechaEstado='';
+  let envoltura=art;
+  while(envoltura.parentElement&&envoltura.parentElement!==document.body&&envoltura.parentElement.querySelectorAll('article').length===1&&(envoltura.parentElement.innerText||'').length<(texto.length+140))envoltura=envoltura.parentElement;
+  return {art,envoltura,nombre,municipio,provincia,comunidad,tipo,ambito,mes,dia:dia||1,fechaClave:anio*10000+(mes||13)*100+(dia||1),imagen,pdf,destacada,fechaEstado};
+ }).filter(Boolean);
+}
+function opciones(sel,vals,etiqueta){
+ const limpios=[...new Set(vals.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ const firma=etiqueta+'|'+limpios.join('|');if(sel.dataset.firma===firma)return;sel.dataset.firma=firma;
+ const actual=sel.value;sel.innerHTML='';
+ const o=document.createElement('option');o.value='';o.textContent=etiqueta;sel.appendChild(o);
+ limpios.forEach(v=>{const op=document.createElement('option');op.value=v;op.textContent=v;sel.appendChild(op);});
+ sel.value=limpios.includes(actual)?actual:'';
+}
+function crearBarra(){
+ const buscador=document.querySelector('input[aria-label="Buscar fiesta en el panel web"]');
+ if(!buscador||document.getElementById('panel-filtros-extra'))return !!document.getElementById('panel-filtros-extra');
+ bar=document.createElement('div');bar.id='panel-filtros-extra';
+ bar.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0;padding:12px;background:#fff8e6;border:2px solid #f0c94a;border-radius:16px';
+ const titulo=document.createElement('div');titulo.textContent='🔎 Filtros combinables';titulo.style.cssText='grid-column:1/-1;font-weight:900;font-size:17px';bar.appendChild(titulo);
+ const defs=[['orden','Ordenar por',[['defecto','Orden actual'],['fecha-asc','Fecha: antes → después'],['fecha-desc','Fecha: después → antes'],['az','Alfabeto A-Z'],['za','Alfabeto Z-A']]],['mes','Mes',MESES.map((m,i)=>[String(i+1),m])],['tipo','Tipo de fiesta',[]],['comunidad','Comunidad',[]],['provincia','Provincia',[]],['municipio','Municipio',[]],['ambito','Ámbito',AMBITOS.map(a=>[a,a])],['fechaEstado','Estado de la fecha',[['confirmada','✓ Confirmada'],['prevista','Prevista'],['pendiente','⏳ Pendiente']]],['imagen','Imagen',[['si','Con imagen'],['no','Sin imagen']]],['pdf','Programa PDF',[['si','Con PDF'],['no','Sin PDF']]],['destacada','Destacada',[['si','★ Destacada'],['no','No destacada']]]];
+ defs.forEach(([clave,etiqueta,ops])=>{
+  const lab=document.createElement('label');lab.style.cssText='display:flex;flex-direction:column;gap:4px;font-weight:800;font-size:13px';lab.textContent=etiqueta;
+  const sel=document.createElement('select');sel.id='panel-filtro-'+clave;sel.setAttribute('aria-label',etiqueta);
+  sel.style.cssText='padding:10px;border-radius:10px;border:1px solid #bbb;background:#fff;font-weight:700;min-height:44px';
+  if(clave!=='orden'){const o=document.createElement('option');o.value='';o.textContent='Todos';sel.appendChild(o);}
+  ops.forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;sel.appendChild(o);});
+  sel.value=estado[clave];
+  sel.addEventListener('change',()=>{estado[clave]=sel.value;ultimaFirma='';aplicar();});
+  lab.appendChild(sel);bar.appendChild(lab);selects[clave]=sel;
+ });
+ const limpiar=document.createElement('button');limpiar.type='button';limpiar.textContent='🧹 Limpiar filtros';
+ limpiar.style.cssText='align-self:end;padding:11px;border-radius:999px;border:0;background:#0b2a5b;color:#fff;font-weight:900;cursor:pointer;min-height:44px';
+ limpiar.onclick=()=>{Object.keys(estado).forEach(k=>estado[k]=k==='orden'?'defecto':'');Object.entries(selects).forEach(([k,s])=>s.value=estado[k]);ultimaFirma='';aplicar();};
+ bar.appendChild(limpiar);
+ contador=document.createElement('div');contador.id='panel-filtros-contador';contador.style.cssText='grid-column:1/-1;font-weight:900';bar.appendChild(contador);
+ buscador.insertAdjacentElement('afterend',bar);
+ return true;
+}
+function aplicar(){
+ if(aplicando||!location.hash.includes('panel'))return;
+ if(!crearBarra())return;
+ const lista=tarjetas();if(!lista.length)return;
+ const firma=lista.map(t=>t.nombre).join('|')+JSON.stringify(estado);
+ if(firma===ultimaFirma)return;ultimaFirma=firma;aplicando=true;
+ try{
+  opciones(selects.tipo,lista.map(t=>t.tipo),'Todos');
+  opciones(selects.comunidad,lista.map(t=>t.comunidad),'Todas');
+  opciones(selects.provincia,lista.map(t=>t.provincia),'Todas');
+  opciones(selects.municipio,lista.map(t=>t.municipio),'Todos');
+  ['tipo','comunidad','provincia','municipio'].forEach(k=>{if(estado[k]&&selects[k].value!==estado[k])estado[k]=selects[k].value;});
+  let visibles=0;
+  lista.forEach(t=>{
+   const ok=(!estado.mes||t.mes===parseInt(estado.mes))&&(!estado.tipo||norm(t.tipo)===norm(estado.tipo))&&(!estado.comunidad||norm(t.comunidad)===norm(estado.comunidad))&&(!estado.provincia||norm(t.provincia)===norm(estado.provincia))&&(!estado.municipio||norm(t.municipio)===norm(estado.municipio))&&(!estado.ambito||norm(t.ambito)===norm(estado.ambito))&&(!estado.fechaEstado||t.fechaEstado===estado.fechaEstado)&&(!estado.imagen||t.imagen===(estado.imagen==='si'))&&(!estado.pdf||t.pdf===(estado.pdf==='si'))&&(!estado.destacada||t.destacada===(estado.destacada==='si'));
+   t.envoltura.style.display=ok?'':'none';if(ok)visibles++;
+  });
+  if(estado.orden!=='defecto'&&lista[0].envoltura.parentElement){
+   const ordenadas=[...lista].sort((a,b)=>{
+    if(estado.orden==='fecha-asc')return a.fechaClave-b.fechaClave||a.nombre.localeCompare(b.nombre,'es');
+    if(estado.orden==='fecha-desc')return b.fechaClave-a.fechaClave||a.nombre.localeCompare(b.nombre,'es');
+    if(estado.orden==='az')return a.nombre.localeCompare(b.nombre,'es');
+    return b.nombre.localeCompare(a.nombre,'es');
+   });
+   const padre=lista[0].envoltura.parentElement;ordenadas.forEach(t=>padre.appendChild(t.envoltura));
+  }
+  if(contador)contador.textContent='Resultados con estos filtros: '+visibles+' de '+lista.length+' fiestas de esta lista';
+ }finally{aplicando=false;}
+}
+new MutationObserver(()=>{clearTimeout(window.__panelFiltrosT);window.__panelFiltrosT=setTimeout(aplicar,250);}).observe(document.body,{childList:true,subtree:true});
+setInterval(aplicar,1500);aplicar();
+})();
