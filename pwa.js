@@ -100,7 +100,7 @@ let datosApi={},bar=null,contador=null,selects={},aplicando=false,ultimaFirma=''
 const campo=(f,claves)=>{for(const k of claves){if(f&&f[k]!=null&&f[k]!=='')return f[k];}return '';};
 fetch('/api/fiestas?year=2027').then(r=>r.json()).then(d=>{(d.fiestas||[]).forEach(f=>{datosApi[norm(f.nombre||f.name)]=f;});ultimaFirma='';aplicar();}).catch(()=>{});
 function tarjetas(){
- return [...document.querySelectorAll('article')].map(art=>{
+ return [...document.querySelectorAll('article')].map(art=>{try{
   const btn=art.querySelector('button[aria-label^="Editar y previsualizar"]');if(!btn)return null;
   const nombre=btn.getAttribute('aria-label').replace(/^Editar y previsualizar\s*/,'');
   const api=datosApi[norm(nombre)]||{};
@@ -128,10 +128,10 @@ function tarjetas(){
   let envoltura=art;
   while(envoltura.parentElement&&envoltura.parentElement!==document.body&&envoltura.parentElement.querySelectorAll('article').length===1&&(envoltura.parentElement.innerText||'').length<(texto.length+140))envoltura=envoltura.parentElement;
   return {art,envoltura,nombre,municipio,provincia,comunidad,tipo,ambito,mes,dia:dia||1,fechaClave:anio*10000+(mes||13)*100+(dia||1),imagen,pdf,destacada,fechaEstado};
- }).filter(Boolean);
+ }catch(e){return null;}}).filter(Boolean);
 }
 function opciones(sel,vals,etiqueta){
- const limpios=[...new Set(vals.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+ const limpios=[...new Set(vals.filter(Boolean).map(v=>String(v)))].sort((a,b)=>a.localeCompare(b,'es'));
  const firma=etiqueta+'|'+limpios.join('|');if(sel.dataset.firma===firma)return;sel.dataset.firma=firma;
  const actual=sel.value;sel.innerHTML='';
  const o=document.createElement('option');o.value='';o.textContent=etiqueta;sel.appendChild(o);
@@ -166,9 +166,9 @@ function crearBarra(){
 function aplicar(){
  if(aplicando||!location.hash.includes('panel'))return;
  if(!crearBarra())return;
- const lista=tarjetas();if(!lista.length)return;
+ const lista=tarjetas();if(!lista.length){if(contador)contador.textContent='Resultados con estos filtros: 0 tarjetas detectadas';return;}
  const firma=lista.map(t=>t.nombre).join('|')+JSON.stringify(estado);
- if(firma===ultimaFirma)return;ultimaFirma=firma;aplicando=true;
+ if(firma===ultimaFirma&&contador&&contador.textContent)return;ultimaFirma=firma;aplicando=true;
  try{
   opciones(selects.tipo,lista.map(t=>t.tipo),'Todos');
   opciones(selects.comunidad,lista.map(t=>t.comunidad),'Todas');
@@ -190,7 +190,7 @@ function aplicar(){
    const padre=lista[0].envoltura.parentElement;ordenadas.forEach(t=>padre.appendChild(t.envoltura));
   }
   if(contador)contador.textContent='Resultados con estos filtros: '+visibles+' de '+lista.length+' fiestas de esta lista';
- }finally{aplicando=false;}
+ }catch(e){if(contador)contador.textContent='Error en filtros: '+e.message;ultimaFirma='';}finally{aplicando=false;}
 }
 new MutationObserver(()=>{clearTimeout(window.__panelFiltrosT);window.__panelFiltrosT=setTimeout(aplicar,250);}).observe(document.body,{childList:true,subtree:true});
 setInterval(aplicar,1500);aplicar();
