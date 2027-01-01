@@ -96,7 +96,7 @@ function limpiarFila(fila) {
   const place = resolve(...["ambito","comunidad","provincia","municipio"].map(k=>textoValor(limpia[k])));
   if (!limpia.comunidad && place.comunidad) limpia.comunidad=place.comunidad;
   if (!limpia.provincia && place.provincia) limpia.provincia=place.provincia;
-  return limpia;
+  const redes=require("./_aprobacion").socialDe(fila);if(redes&&redes.confirmed){if(redes.instagram)limpia.instagram=redes.instagram;if(redes.tiktok)limpia.tiktok=redes.tiktok;}return limpia;
 }
 
 async function leerTodasLasFiestas(token) {
