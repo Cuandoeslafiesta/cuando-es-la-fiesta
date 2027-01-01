@@ -443,7 +443,7 @@ function normalizeFiesta(row) {
     publishedAt: meta?.publishedAt || null,
     publishedBy: meta?.publishedBy || null,
     history: meta?.history || [],
-    ownerEdited: true,
+    ownerEdited: true, instagram: meta?.social?.instagram || "", tiktok: meta?.social?.tiktok || "",
     inCatalog: false,
     cartelUrl: (cartelFiles.find(isImageFile) || cartelFiles[0])?.url || null,
     programaUrl: (programaFiles.find(isPdfFile) || programaFiles[0])?.url || null,
