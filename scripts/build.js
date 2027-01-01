@@ -11,7 +11,7 @@ function build(out, env, ensayo=false) {
   fs.copyFileSync("node_modules/exceljs/dist/exceljs.min.js",path.join(dir,"exceljs.min.js"));
   for (const name of fs.readdirSync("assets")) {
     if (!ensayo && ["club-web.js","club.js","account.js","geo.json"].includes(name)) continue;
-    if (/\.(js|css|jpg|png)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
+    if (/\.(js|css|jpg|png|csv)$/.test(name) || name === "ine.json" || name === "geo.json" || name === "plantilla-fiestas.xlsx")
       fs.copyFileSync(path.join("assets", name), path.join(dir, name));
   }
   if(ensayo) require("esbuild").buildSync({entryPoints:["src/customer.js"],bundle:true,minify:true,format:"esm",outfile:path.join(dir,"customer.js")});
