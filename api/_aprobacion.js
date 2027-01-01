@@ -140,7 +140,7 @@ function socialDe(row){const m=metaFromRow(row,'Consejo');return m&&m.social?m.s
   return Boolean(legacyPublished);
 }
 function isLive(row,legacy){const m=metaFromRow(row,'Consejo');return m&&m.publishedVersion?m.live:Boolean(legacy);} module.exports = {
-  MARKER,
+  module.exports={MARKER,
   RESPONSABLE,
   FIELD_ALIASES,
   normalizeMeta,
