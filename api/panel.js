@@ -1517,7 +1517,7 @@ async function aprobarPublicadas(body){const limite=Math.min(25,Math.max(1,Numbe
         await baserow(`/api/database/rows/table/${table}/${id}/`, { method: "DELETE" });
         return send(res, 200, { ok: true, datos: await loadDatos() });
       }
-      if (action === "ciclo-fiesta") return send(res, 200, await decidirCicloFiesta(body));
+      if (action === "guardar-redes") return send(res, 200, await guardarRedes(body)); if (action === "ciclo-fiesta") return send(res, 200, await decidirCicloFiesta(body));
       if (action === "revisar-solicitud") return send(res, 200, await revisarSolicitud(body));
     }
     return send(res, 404, { error: "Acción del panel no encontrada." });
