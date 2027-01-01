@@ -27,7 +27,7 @@ function cleanHistory(history) {
   return (Array.isArray(history) ? history : []).filter((item) =>
     item && typeof item === "object" && typeof item.at === "string" && typeof item.action === "string");
 }
-function normalizeMeta(value) {
+function cleanSocial(value){const s=String(value||'').trim().replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\//i,'').replace(/^@/,'').split(/[/?#\s]/)[0];return /^[A-Za-z0-9._-]{1,30}$/.test(s)?s:'';} function normalizeMeta(value) {
   const data = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
     v: 1,
@@ -43,7 +43,7 @@ function normalizeMeta(value) {
       ? clone(data.publishedVersion) : null,
     solicitudId: Number.isSafeInteger(data.solicitudId) ? data.solicitudId : null,
     cycle: normalizeCycle(data.cycle),
-    history: cleanHistory(data.history),
+    history: cleanHistory(data.history), social:{instagram:cleanSocial(data.social&&data.social.instagram),tiktok:cleanSocial(data.social&&data.social.tiktok)},
   };
 }
 function stripMeta(text) {
@@ -134,7 +134,7 @@ function publicRow(row) {
   if (meta?.publishedVersion && meta.live) return clone(meta.publishedVersion);
   return row;
 }
-function isLive(row, legacyPublished) {
+function socialDe(row){const m=metaFromRow(row,'Consejo');return m&&m.social?m.social:{instagram:'',tiktok:''};} function isLive(row, legacyPublished) {
   const meta = metaFromRow(row, "Consejo");
   if (meta?.publishedVersion) return meta.live;
   return Boolean(legacyPublished);
@@ -151,5 +151,5 @@ module.exports = {
   contentHash,
   snapshotFromRow,
   publicRow,
-  isLive,
+  isLive,cleanSocial,socialDe,
 };
