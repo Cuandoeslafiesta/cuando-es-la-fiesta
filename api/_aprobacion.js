@@ -28,7 +28,7 @@ function cleanHistory(history) {
     item && typeof item === "object" && typeof item.at === "string" && typeof item.action === "string");
 }
 function cleanSocial(value){const s=String(value||'').trim().replace(/^https?:\/\/(www\.)?(instagram|tiktok)\.com\//i,'').replace(/^@/,'').split(/[/?#\s]/)[0];return /^[A-Za-z0-9._-]{1,30}$/.test(s)?s:'';} function normalizeMeta(value) {
-  function normalizeMeta(value){const data = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  }function normalizeMeta(value){const data = value && typeof value === "object" && !Array.isArray(value) ? value : {};
   return {
     v: 1,
     status: ["aprobada", "retirada"].includes(data.status) ? data.status : "pendiente",
