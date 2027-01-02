@@ -159,3 +159,8 @@ const _normalizeMetaBase=normalizeMeta;
 normalizeMeta=function(value){const m=_normalizeMetaBase(value);const a=value&&typeof value==='object'&&value.ayuntamiento?value.ayuntamiento:{};m.ayuntamiento={correo:cleanPriv(a.correo,160),telefono:cleanPriv(a.telefono,60),web:cleanPriv(a.web,300)};return m;};
 function ayuntamientoDe(row){const m=metaFromRow(row);return m&&m.ayuntamiento?m.ayuntamiento:{correo:'',telefono:'',web:''};}
 module.exports.cleanPriv=cleanPriv;module.exports.ayuntamientoDe=ayuntamientoDe;module.exports.normalizeMeta=normalizeMeta;
+
+const _nmCred=normalizeMeta;normalizeMeta=function(value){const m=_nmCred(value);const c=value&&Array.isArray(value.fotosCreditos)?value.fotosCreditos.slice(0,8).map(x=>cleanPriv(String(x||''),300)):[];if(c.some(Boolean))m.fotosCreditos=c;return m;};
+function creditosDe(row){const m=metaFromRow(row);return m&&Array.isArray(m.fotosCreditos)?m.fotosCreditos:[];}
+const _prCred=publicRow;publicRow=function(row){const r=_prCred(row);if(r&&typeof r==='object')r.fotosCreditos=creditosDe(row);return r;};
+module.exports.normalizeMeta=normalizeMeta;module.exports.creditosDe=creditosDe;module.exports.publicRow=publicRow;
