@@ -253,3 +253,35 @@ try{const url=typeof input==='string'?input:input.url;if(url&&url.includes('acti
 return r;};
 setInterval(sincronizarA,1200);sincronizarA();
 })();
+
+;(()=>{if(!location.hash.includes('panel'))return;
+const normB=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+let fiestasB=null;
+async function syncB(){
+const inp=document.querySelector('input[aria-label="Nombre de la fiesta web"]');if(!inp)return;
+let caja=document.getElementById('ayuntamiento-privado');
+if(!caja){caja=document.createElement('div');caja.id='ayuntamiento-privado';
+caja.style.cssText='grid-column:1/-1;width:100%;box-sizing:border-box;background:#eef4ff;color:#0B2A5B;border:2px dashed #0B2A5B;border-radius:14px;padding:14px;margin:10px 0;font-size:15px';
+const campo=(id,txt,tipo)=>'<label>'+txt+'<input id="'+id+'" type="'+tipo+'" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:2px solid #0B2A5B;font-size:16px;background:#fff;color:#0B2A5B"></label>';
+caja.innerHTML='<div style="font-weight:900;font-size:17px">🔒 Datos del ayuntamiento (privado)</div><div style="margin:4px 0 10px">Solo para ti en el panel. No se muestra en la web pública.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
++campo('ayto-correo','Correo del ayuntamiento','email')+campo('ayto-telefono','Teléfono del ayuntamiento','tel')+campo('ayto-web','Web del ayuntamiento','url')+'</div>'
++'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" id="ayto-guardar" style="padding:11px 16px;border-radius:999px;border:0;background:#0B2A5B;color:#fff;font-weight:900;cursor:pointer">GUARDAR DATOS PRIVADOS</button><span id="ayto-estado"></span></div>';
+const ancla=inp.closest('label')||inp.parentElement;ancla.insertAdjacentElement('beforebegin',caja);
+caja.querySelector('#ayto-guardar').onclick=async()=>{const est=caja.querySelector('#ayto-estado');const id=Number(caja.dataset.fiestaId||0);
+if(!id){est.textContent='Se guardará al guardar la ficha nueva.';return;}est.textContent='Guardando…';
+const g=x=>document.getElementById(x)?.value.trim()||'';
+try{const r=await fetch('/api/panel?action=guardar-ayuntamiento',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Fiestas':'1'},body:JSON.stringify({id,ayuntamiento:{correo:g('ayto-correo'),telefono:g('ayto-telefono'),web:g('ayto-web')}})});
+const d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo guardar.');
+const f=(fiestasB||[]).find(x=>Number(x.id)===id);if(f)f.ayuntamiento=d.ayuntamiento;est.textContent='✅ Datos privados guardados.';}catch(e){est.textContent='⚠️ '+e.message;}};
+}
+if(!fiestasB){try{const r=await fetch('/api/panel?action=datos',{headers:{'X-Panel-Fiestas':'1'}});const d=await r.json();fiestasB=Array.isArray(d.fiestas)?d.fiestas:[];}catch{fiestasB=[];}}
+const esNueva=[...document.querySelectorAll('h3')].some(h=>h.textContent.trim()==='FIESTA NUEVA');
+const fiesta=esNueva?null:(fiestasB||[]).find(f=>normB(f.name)===normB(inp.value));
+const clave=fiesta?String(fiesta.id):'nueva';
+if(caja.dataset.claveB===clave)return;caja.dataset.claveB=clave;caja.dataset.clave=clave;caja.dataset.fiestaId=fiesta?String(fiesta.id):'';
+const a=fiesta?.ayuntamiento||{correo:'',telefono:'',web:''};
+document.getElementById('ayto-correo').value=a.correo||'';document.getElementById('ayto-telefono').value=a.telefono||'';document.getElementById('ayto-web').value=a.web||'';
+caja.querySelector('#ayto-estado').textContent=fiesta?'':'Se guardará al guardar la ficha nueva.';
+}
+setInterval(syncB,1200);syncB();
+})();
