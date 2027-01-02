@@ -197,3 +197,59 @@ setInterval(aplicar,1500);aplicar();(()=>{const st=document.createElement('style
 })();
 
 ;(()=>{if(!location.hash.includes('panel'))return;const RAW='https://raw.githubusercontent.com/Cuandoeslafiesta/cuando-es-la-fiesta/main/assets/';const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();function crear(){if(document.getElementById('importar-candidatas'))return;const b=document.querySelector('input[aria-label="Buscar fiesta en el panel web"]');if(!b)return;const d=document.createElement('div');d.id='importar-candidatas';d.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;padding:10px;background:#fff3d6;border-radius:12px;color:#0b2a5b;font-weight:800';d.innerHTML='<span>Importar candidatas borrador</span><label>Desde <input id=imp-desde type=number value=1 min=1 max=61 style=width:64px></label><label>Hasta <input id=imp-hasta type=number value=10 min=1 max=61 style=width:64px></label><button id=imp-btn type=button>Importar tanda</button><span id=imp-msg></span>';b.insertAdjacentElement('afterend',d);document.getElementById('imp-btn').onclick=importar;}async function importar(){const btn=document.getElementById('imp-btn'),msg=document.getElementById('imp-msg');btn.disabled=true;let creadas=0,saltadas=0;const errores=[];try{const desde=+document.getElementById('imp-desde').value,hasta=+document.getElementById('imp-hasta').value;msg.textContent='Importando '+desde+'-'+hasta+'...';const lista=await(await fetch(RAW+'candidatas-nuevas-2027-01-02-importar.json')).json();const datos=await(await fetch('/api/panel?action=datos',{headers:{'X-Panel-Fiestas':'1'}})).json();const existentes=new Set((datos.fiestas||[]).map(f=>norm(f.name)+'|'+norm(f.municipality)));for(const it of lista.slice(desde-1,hasta)){const clave=norm(it.name)+'|'+norm(it.municipality);if(existentes.has(clave)){saltadas++;continue;}try{const blob=await(await fetch(RAW+it.cartelArchivo)).blob();if(!blob.type.startsWith('image'))throw new Error('cartel no disponible');const bmp=await createImageBitmap(blob);const cv=document.createElement('canvas');const esc=Math.min(1,1200/bmp.width);cv.width=Math.round(bmp.width*esc);cv.height=Math.round(bmp.height*esc);cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height);const dataUrl=cv.toDataURL('image/jpeg',0.88);const form={...it,hidden:true,featured:false};delete form.cartelArchivo;const resp=await fetch('/api/panel?action=guardar-fiesta',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Fiestas':'1'},body:JSON.stringify({form,modo:'borrador',instagram:'',tiktok:'',cartel:{name:it.cartelArchivo,mimeType:'image/jpeg',dataBase64:String(dataUrl).split(',')[1]}})});const out=await resp.json().catch(()=>({}));if(!resp.ok||out.ok===false)throw new Error(out.error||out.message||('HTTP '+resp.status));creadas++;existentes.add(clave);msg.textContent='Importando... creadas '+creadas+', saltadas '+saltadas;}catch(e){errores.push(it.name+': '+e.message);}}msg.textContent='IMPORTACION TANDA '+desde+'-'+hasta+': '+creadas+' CREADAS EN BORRADOR, '+saltadas+' SALTADAS, '+errores.length+' ERRORES'+(errores.length?' - '+errores.join(' | '):'');}catch(e){msg.textContent='ERROR IMPORTACION: '+e.message;}btn.disabled=false;}new MutationObserver(crear).observe(document.body,{childList:true,subtree:true});crear();})();
+
+;(()=>{if(!location.hash.includes('panel'))return;
+const normA=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+let fiestasA=null,cargandoA=false;
+async function cargarA(){if(fiestasA||cargandoA)return;cargandoA=true;try{const r=await fetch('/api/panel?action=datos',{headers:{'X-Panel-Fiestas':'1'}});const d=await r.json();fiestasA=Array.isArray(d.fiestas)?d.fiestas:[];}catch{fiestasA=[];}cargandoA=false;}
+function nombreEditor(){const labs=[...document.querySelectorAll('label')];const lab=labs.find(l=>normA(l.textContent).startsWith('nombre de la fiesta'));const inp=lab&&(lab.querySelector('input')||document.getElementById(lab.htmlFor));return inp?inp.value:'';}
+function valoresA(){const g=id=>document.getElementById(id)?.value.trim()||'';return{correo:g('ayto-correo'),telefono:g('ayto-telefono'),web:g('ayto-web')};}
+function crearCajaA(){
+const redes=document.getElementById('redes-oficiales');if(!redes)return;
+let caja=document.getElementById('ayuntamiento-privado');
+if(!caja){caja=document.createElement('div');caja.id='ayuntamiento-privado';
+caja.style.cssText='grid-column:1/-1;width:100%;box-sizing:border-box;background:#eef4ff;color:#0B2A5B;border:2px dashed #0B2A5B;border-radius:14px;padding:14px;margin:10px 0;font-size:15px';
+caja.innerHTML='<div style="font-weight:900;font-size:17px">🔒 Datos del ayuntamiento (privado)</div>'
++'<div style="margin:4px 0 10px">Solo para ti en el panel. No se muestra en la web pública.</div>'
++'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">'
++'<label>Correo del ayuntamiento<input id="ayto-correo" type="email" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:2px solid #0B2A5B;font-size:16px;background:#fff;color:#0B2A5B"></label>'
++'<label>Teléfono del ayuntamiento<input id="ayto-telefono" type="tel" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:2px solid #0B2A5B;font-size:16px;background:#fff;color:#0B2A5B"></label>'
++'<label>Web del ayuntamiento<input id="ayto-web" type="url" autocomplete="off" placeholder="https://..." style="display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:2px solid #0B2A5B;font-size:16px;background:#fff;color:#0B2A5B"></label></div>'
++'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px"><button type="button" id="ayto-guardar" style="padding:11px 16px;border-radius:999px;border:0;background:#0B2A5B;color:#fff;font-weight:900;cursor:pointer">GUARDAR DATOS PRIVADOS</button><span id="ayto-estado"></span></div>';
+redes.insertAdjacentElement('afterend',caja);
+caja.querySelector('#ayto-guardar').onclick=async()=>{
+const est=caja.querySelector('#ayto-estado');const id=Number(caja.dataset.fiestaId||0);
+if(!id){est.textContent='Se guardará al guardar la ficha nueva.';return;}
+est.textContent='Guardando…';
+try{const r=await fetch('/api/panel?action=guardar-ayuntamiento',{method:'POST',headers:{'Content-Type':'application/json','X-Panel-Fiestas':'1'},body:JSON.stringify({id,ayuntamiento:valoresA()})});
+const d=await r.json();if(!r.ok)throw new Error(d.error||'No se pudo guardar.');
+const f=(fiestasA||[]).find(x=>Number(x.id)===id);if(f)f.ayuntamiento=d.ayuntamiento;
+est.textContent='✅ Datos privados guardados.';}catch(e){est.textContent='⚠️ '+e.message;}};
+}
+async function sincronizarA(){
+const redes=document.getElementById('redes-oficiales');if(!redes)return;
+crearCajaA();await cargarA();
+const caja=document.getElementById('ayuntamiento-privado');if(!caja)return;
+const esNueva=Boolean(redes.dataset.limpia);
+const nombre=nombreEditor();
+const fiesta=esNueva?null:(fiestasA||[]).find(f=>normA(f.name)===normA(nombre));
+const clave=fiesta?String(fiesta.id):'nueva';
+if(caja.dataset.clave===clave)return;
+caja.dataset.clave=clave;caja.dataset.fiestaId=fiesta?String(fiesta.id):'';
+const a=fiesta?.ayuntamiento||{correo:'',telefono:'',web:''};
+document.getElementById('ayto-correo').value=a.correo||'';
+document.getElementById('ayto-telefono').value=a.telefono||'';
+document.getElementById('ayto-web').value=a.web||'';
+caja.querySelector('#ayto-estado').textContent=fiesta?'':'Se guardará al guardar la ficha nueva.';
+}
+const fetchBaseA=window.fetch.bind(window);
+window.fetch=async(input,init)=>{
+try{const url=typeof input==='string'?input:input.url;
+if(url&&/action=(guardar-fiesta|aprobar-ficha|retirar-aprobacion)/.test(url)&&init&&typeof init.body==='string'&&document.getElementById('ayuntamiento-privado')){
+const body=JSON.parse(init.body);body.ayuntamiento=valoresA();init={...init,body:JSON.stringify(body)};
+}}catch{}
+const r=await fetchBaseA(input,init);
+try{const url=typeof input==='string'?input:input.url;if(url&&url.includes('action=guardar-fiesta')&&r.ok){fiestasA=null;const caja=document.getElementById('ayuntamiento-privado');if(caja)caja.dataset.clave='';setTimeout(sincronizarA,800);}}catch{}
+return r;};
+setInterval(sincronizarA,1200);sincronizarA();
+})();
