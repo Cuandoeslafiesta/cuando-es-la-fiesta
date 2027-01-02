@@ -1527,3 +1527,52 @@ async function guardarRedes(body){const id=Number(body&&body.id);if(!Number.isSa
     });
   }
 };
+
+const _panelHandlerBase=module.exports;
+async function guardarAyuntamientoPriv(id,a){
+if(!Number.isSafeInteger(id)||id<1)throw httpError(400,'Fiesta no válida.');
+const correo=aprobacion.cleanPriv(a&&a.correo,160),telefono=aprobacion.cleanPriv(a&&a.telefono,60);let web=aprobacion.cleanPriv(a&&a.web,300);
+if(correo&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))throw httpError(400,'Correo del ayuntamiento no válido.');
+if(web&&!/^https?:\/\//i.test(web))web='https://'+web;
+if(web&&!URL.canParse(web))throw httpError(400,'Web del ayuntamiento no válida.');
+const row=(await getRows(FIESTAS_TABLE_ID)).find(r=>Number(r.id)===id);
+if(!row)throw httpError(404,'Fiesta no encontrada.');
+const legacy=isPublished(rowByNorm(row));
+let meta=aprobacion.metaFromRow(row,'Consejo')||aprobacion.normalizeMeta({status:legacy?'aprobada':'pendiente',live:legacy,publishedVersion:legacy?aprobacion.snapshotFromRow(row):null});
+meta={...meta,ayuntamiento:{correo,telefono,web}};
+const saved=await writeApprovalMeta(row,meta);
+return {...normalizeFiesta(saved),ayuntamiento:meta.ayuntamiento};
+}
+module.exports=async(req,res)=>{
+try{
+const action=String(req.query?.action||'');
+if(req.method==='GET'&&action==='datos'&&authenticated(req)){
+const rows=await getRows(FIESTAS_TABLE_ID);
+const map=new Map(rows.map(r=>[Number(r.id),aprobacion.ayuntamientoDe(r)]));
+const end=res.end.bind(res);
+res.end=(chunk)=>{try{const d=JSON.parse(String(chunk));if(d&&Array.isArray(d.fiestas))d.fiestas.forEach(f=>{f.ayuntamiento=map.get(Number(f.id))||{correo:'',telefono:'',web:''};});return end(JSON.stringify(d));}catch{return end(chunk);}};
+return _panelHandlerBase(req,res);
+}
+if(req.method==='POST'&&action==='guardar-ayuntamiento'){
+if(!authenticated(req))return send(res,401,{error:'Inicia sesión en tu panel privado.'});
+if(req.headers?.['x-panel-fiestas']!=='1')return send(res,403,{error:'Petición no válida.'});
+const body=await readBody(req);
+const fiesta=await guardarAyuntamientoPriv(Number(body.id),body.ayuntamiento||body);
+return send(res,200,{ok:true,fiesta,ayuntamiento:fiesta.ayuntamiento});
+}
+if(req.method==='POST'&&['guardar-fiesta','aprobar-ficha','retirar-aprobacion'].includes(action)&&authenticated(req)&&req.headers?.['x-panel-fiestas']==='1'){
+const body=await readBody(req);req.body=body;
+const fid=Number(body?.form?.id||body?.id);
+if(body?.ayuntamiento&&fid)await guardarAyuntamientoPriv(fid,body.ayuntamiento);
+else if(body?.ayuntamiento){
+const end=res.end.bind(res);let done=false;
+res.end=(chunk)=>{if(done)return end(chunk);done=true;(async()=>{try{const d=JSON.parse(String(chunk));const id=Number(d?.fiesta?.id);if(id)await guardarAyuntamientoPriv(id,body.ayuntamiento);}catch{}return end(chunk);})();};
+}
+return _panelHandlerBase(req,res);
+}
+}catch(e){return send(res,Number(e?.status)||500,{error:e instanceof Error?e.message:'No se pudo guardar el ayuntamiento.'});}
+return _panelHandlerBase(req,res);
+};
+
+
+
