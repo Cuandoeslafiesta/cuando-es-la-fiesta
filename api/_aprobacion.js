@@ -164,3 +164,5 @@ const _nmCred=normalizeMeta;normalizeMeta=function(value){const m=_nmCred(value)
 function creditosDe(row){const m=metaFromRow(row);return m&&Array.isArray(m.fotosCreditos)?m.fotosCreditos:[];}
 const _prCred=publicRow;publicRow=function(row){const r=_prCred(row);if(r&&typeof r==='object')r.fotosCreditos=creditosDe(row);return r;};
 module.exports.normalizeMeta=normalizeMeta;module.exports.creditosDe=creditosDe;module.exports.publicRow=publicRow;
+
+const _prGal=publicRow;publicRow=function(row){const r=_prGal(row);if(r&&row&&r!==row){const alias=['galeria','galeria de fotos','galeria de imagenes','fotos','imagenes'];for(const k of Object.keys(row)){if(alias.includes(norm(k))&&Array.isArray(row[k])&&row[k].length)r[k]=clone(row[k]);}}return r;};module.exports.publicRow=publicRow;
