@@ -43,7 +43,7 @@ const CAMPOS = {
   imagen: ["imagen", "foto", "fotografia"],
   cartel: ["cartel", "cartel oficial"],
   programaPdf: ["programa pdf", "programa", "programacion", "programacion pdf"],
-  galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
+  fotosCreditos: ["fotosCreditos"], galeria: ["galeria", "galeria de imagenes", "fotos", "imagenes"],
   estado: ["estado", "estado de publicacion", "publicacion", "publicado", "publicada", "visible en la web", "visible"],
   fechaInicio: ["fecha de inicio", "fecha inicio"],
   fechaFin: ["fecha de fin", "fecha fin"],
