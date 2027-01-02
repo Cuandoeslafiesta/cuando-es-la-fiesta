@@ -243,3 +243,6 @@ module.exports = async function handler(req, res) {
     });
   }
 }
+
+CAMPOS.galeria.push('galeria de imagenes','imagenes');CAMPOS.cartel.push('cartel portada','portada','imagen','foto');
+
