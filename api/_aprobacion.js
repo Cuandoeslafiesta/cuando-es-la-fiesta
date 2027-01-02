@@ -153,3 +153,9 @@ function isLive(row,legacy){const m=metaFromRow(row,'Consejo');return m&&m.publi
   publicRow,
   isLive,cleanSocial,socialDe,
 };
+
+function cleanPriv(v,n){return typeof v==='string'?v.trim().slice(0,n||200):'';}
+const _normalizeMetaBase=normalizeMeta;
+normalizeMeta=function(value){const m=_normalizeMetaBase(value);const a=value&&typeof value==='object'&&value.ayuntamiento?value.ayuntamiento:{};m.ayuntamiento={correo:cleanPriv(a.correo,160),telefono:cleanPriv(a.telefono,60),web:cleanPriv(a.web,300)};return m;};
+function ayuntamientoDe(row){const m=metaFromRow(row);return m&&m.ayuntamiento?m.ayuntamiento:{correo:'',telefono:'',web:''};}
+module.exports.cleanPriv=cleanPriv;module.exports.ayuntamientoDe=ayuntamientoDe;module.exports.normalizeMeta=normalizeMeta;
