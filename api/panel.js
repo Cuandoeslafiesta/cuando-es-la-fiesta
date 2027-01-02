@@ -1576,3 +1576,14 @@ return _panelHandlerBase(req,res);
 
 
 
+
+const _panelHandlerCred=module.exports;
+async function guardarMetaParche(id,parche){if(!Number.isSafeInteger(id)||id<1)throw httpError(400,'Fiesta no válida.');const row=(await getRows(FIESTAS_TABLE_ID)).find(r=>Number(r.id)===id);if(!row)throw httpError(404,'Fiesta no encontrada.');const legacy=isPublished(rowByNorm(row));let meta=aprobacion.metaFromRow(row,'Consejo')||aprobacion.normalizeMeta({status:legacy?'aprobada':'pendiente'});meta=aprobacion.normalizeMeta({...meta,...parche});const saved=await writeApprovalMeta(row,meta);return{fiesta:normalizeFiesta(saved),meta};}
+module.exports=async(req,res)=>{try{const action=String(req.query?.action||'');
+if(req.method==='GET'&&action==='datos'&&authenticated(req)){const rows=await getRows(FIESTAS_TABLE_ID);const map=new Map(rows.map(r=>[Number(r.id),aprobacion.creditosDe(r)]));const end=res.end.bind(res);res.end=(chunk)=>{try{const d=JSON.parse(String(chunk));if(d&&Array.isArray(d.fiestas))d.fiestas.forEach(f=>{f.fotosCreditos=map.get(Number(f.id))||[];});return end(JSON.stringify(d));}catch(e){return end(chunk);}};return _panelHandlerCred(req,res);}
+if(req.method==='POST'&&(action==='guardar-creditos'||action==='guardar-redes-pendientes')){if(!authenticated(req))return send(res,401,{error:'Inicia sesión en tu panel privado.'});if(req.headers?.['x-panel-fiestas']!=='1')return send(res,403,{error:'Petición no válida.'});const body=await readBody(req);let parche;
+if(action==='guardar-creditos')parche={fotosCreditos:Array.isArray(body.fotosCreditos)?body.fotosCreditos.slice(0,8).map(x=>String(x||'').slice(0,300)):[]};
+else parche={social:{instagram:aprobacion.cleanSocial(body.instagram),tiktok:aprobacion.cleanSocial(body.tiktok),confirmed:false,confirmedAt:null}};
+const r=await guardarMetaParche(Number(body.id),parche);return send(res,200,{ok:true,fiesta:r.fiesta,fotosCreditos:r.meta.fotosCreditos||[],social:r.meta.social||null});}
+return _panelHandlerCred(req,res);}catch(e){return send(res,Number(e?.status)||500,{error:e instanceof Error?e.message:'No se pudo guardar.'});}};
+
